@@ -238,3 +238,22 @@
   background: rgba(0, 0, 0, 0.15);
   font-weight: bold;
 }
+
+/*
+  COMBAT TRACKER
+*/
+
+.combat-tracker .combatant.turn-complete .token-image,
+.combat-tracker .combatant.turn-complete .token-resource,
+.combat-tracker .combatant.turn-complete .token-initiative {
+  opacity: 0.45;
+}
+
+.combat-tracker .combatant.turn-complete .name {
+  color: var(--color-text-subtle);
+}
+
+.combat-tracker .turn-complete-icon {
+  color: #4caf50;
+  margin-right: 5px;
+}

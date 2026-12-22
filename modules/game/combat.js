@@ -1,4 +1,5 @@
 import { SagaMachineActor } from "../actor/actor.js";
+import { flag_scope } from "../system/utils.js";
 import { Effect } from "./damage.js";
 
 /**
@@ -42,6 +43,28 @@ export class SagaMachineCombatant extends Combatant {
     getInitiativeValue() {
         return this.isNPC ? Number(INITIATIVE.NPC_TURN) :
             (this.actor.system.fast_turn ? Number(INITIATIVE.FAST_TURN) : Number(INITIATIVE.SLOW_TURN));
+    }
+
+    /**
+     * Has this combatant been marked as having completed its turn this round?
+     *
+     * The flag stores a round number, so all marks lapse on their own when a new round begins.
+     *
+     * @return {boolean}
+     */
+    get turn_complete() {
+        return !!this.parent?.started && this.getFlag(flag_scope(), 'completed_round') === this.parent.round;
+    }
+
+    /**
+     * Mark this combatant's turn as complete or incomplete for the current round
+     *
+     * @param {boolean} complete
+     * @return {Promise<SagaMachineCombatant>}
+     */
+    async set_turn_complete(complete) {
+        return complete ? this.setFlag(flag_scope(), 'completed_round', this.parent.round) :
+            this.unsetFlag(flag_scope(), 'completed_round');
     }
 }
 
