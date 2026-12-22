@@ -165,9 +165,10 @@ async function update_statuses(actor) {
     if (status_list.length)
         await actor.createEmbeddedDocuments("ActiveEffect", status_list);
 
-    // Remove stale statuses
+    // Remove stale statuses. None of their consequences have any value left, so there is no need to ask which to remove.
     if (remove_set.size)
-        await actor.deleteEmbeddedDocuments("ActiveEffect", actor.effects.filter(e => remove_set.has(e.name.slugify())).map(e => e.id));
+        await actor.deleteEmbeddedDocuments("ActiveEffect",
+            actor.effects.filter(e => remove_set.has(e.name.slugify())).map(e => e.id), { skip_prompt: true });
 
     // Remove duplicate statuses, if necessary
     const status_set = new Set(actor.effects.map(e => e.name));

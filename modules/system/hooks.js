@@ -157,7 +157,7 @@ export function pre_delete_active_effect(effect, options, id) {
     let continue_forward = true;
 
     // If using the status UI to delete a consequence with a subject, stop and prompt
-    if (game.user.id === id && !options.keep_consequence && !effect.origin && effect.statuses?.size &&
+    if (game.user.id === id && !options.keep_consequence && !options.skip_prompt && !effect.origin && effect.statuses?.size &&
         (effect?.flags?.system?.subject_prompt || effect?.flags?.system?.value_prompt))
         continue_forward &&= prompt_on_effect_deletion(effect);
 
