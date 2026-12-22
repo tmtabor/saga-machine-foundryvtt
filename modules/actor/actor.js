@@ -1,10 +1,24 @@
 import { INITIATIVE } from "../game/combat.js";
 import { Test } from "../game/tests.js";
-import { standard_consequence } from "../game/consequences.js";
-import { median, system_setting } from "../system/utils.js";
+import { find_consequence } from "../game/consequences.js";
+import { median, run_in_order, system_setting } from "../system/utils.js";
 import { Effect, WoundFactory } from "../game/damage.js";
 import { ModifierSet } from "../game/modifiers.js";
 import { ActionHelper } from "../item/item";
+
+/**
+ * The last hit being applied to each actor, by UUID
+ *
+ * @type {Map<string, Promise<void>>}
+ */
+const pending_damage = new Map();
+
+/**
+ * The last encumbrance check for each actor, by UUID
+ *
+ * @type {Map<string, Promise<void>>}
+ */
+const pending_encumbrance = new Map();
 
 /**
  * Extends the base Actor class to support the Saga Machine system
@@ -216,6 +230,8 @@ export class SagaMachineActor extends Actor {
      * Apply the specified damage to the actor, taking into account armor and common traits and setting consequences
      * and other effects as appropriate.
      *
+     * Hits on the same actor are applied one at a time, since each depends on the wounds and Dying from those before.
+     *
      * @param {number} damage - The amount of damage being dealt
      * @param {string} type - The type of damage being dealt in abbreviated format (e.g. cut, pi, sm)
      * @param {boolean|string} critical - Whether the damage is being dealt by a critical hit
@@ -223,6 +239,19 @@ export class SagaMachineActor extends Actor {
      * @returns {Promise<void>}
      */
     async apply_damage(damage, type, critical, pierce) {
+        return run_in_order(pending_damage, this.uuid, () => this.apply_hit(damage, type, critical, pierce));
+    }
+
+    /**
+     * Apply a single hit to the actor (use apply_damage() instead of calling this directly)
+     *
+     * @param {number} damage
+     * @param {string} type
+     * @param {boolean|string} critical
+     * @param {number} pierce
+     * @returns {Promise<void>}
+     */
+    async apply_hit(damage, type, critical, pierce) {
         critical = (critical === 'true' || critical === true);   // Cast critical to boolean
         pierce = Number(pierce);                                 // Cast pierce to number
 
@@ -263,25 +292,14 @@ export class SagaMachineActor extends Actor {
 
         // If there is a Dying to apply
         if (dying_to_apply > 0) {
-            // Is the character already dying?
-            let already_dying = false;
-            let dying_consequence = this?.items.filter(c => c.name === 'Dying' && c.type === "consequence")
-                .values().next()?.value;
-            if (dying_consequence) already_dying = true;
-
-            // If not, get a copy of the consequence and apply it to the actor
+            // Add to the character's Dying consequence, or give them one if they aren't already dying
+            const { existing, data } = await find_consequence({ name: 'Dying', actor: this });
+            const new_dying_value = (existing?.system.rank ?? 0) + dying_to_apply;
+            if (existing) await existing.update({ 'system.rank': new_dying_value });
             else {
-                dying_consequence = await standard_consequence({
-                    name: 'Dying',
-                    actor: this,
-                    skip_actor: true
-                });
-                [dying_consequence] = await this.createEmbeddedDocuments('Item', [dying_consequence]);
+                data.system.rank = new_dying_value;
+                await this.createEmbeddedDocuments('Item', [data]);
             }
-
-            // Set the correct Dying value
-            const new_dying_value = already_dying ? dying_consequence.system.rank + dying_to_apply : dying_to_apply;
-            await dying_consequence.update({'system.rank': new_dying_value });
 
             // Check to see if the character is dead
             if (new_dying_value >= 3) {
@@ -295,7 +313,7 @@ export class SagaMachineActor extends Actor {
                     if (effect) {
                         // Add the status effect
                         const clone = foundry.utils.deepClone(effect)
-                        ActiveEffect.create(clone, {parent: this});
+                        await ActiveEffect.create(clone, {parent: this});
                         ChatMessage.create({ content: `Dying consequences exceed 3 or more. ${this.name} is dead.` });
                     }
                 }
@@ -308,21 +326,10 @@ export class SagaMachineActor extends Actor {
         else if (critical)      consequence_name = 'Grave Wound';
         else                    consequence_name = 'Wound';
 
-        // Get the consequence
-        let consequence = game.items.filter(c => c.name === consequence_name && c.type === "consequence")
-            .values().next()?.value;
-
-        // Or lazily create it, if necessary
-        if (!consequence)
-            consequence = await Item.create({
-                name: consequence_name,
-                type: 'consequence',
-                system: { specialized: true, specialization: 'describe injury', rank: 1 }
-            });
-
         // Apply the wound to the actor
-        const [actor_copy] = await this.createEmbeddedDocuments('Item', [consequence]);
-        await actor_copy.update({'system.rank': applied_damage});
+        const { data } = await find_consequence({ name: consequence_name, actor: this, skip_actor: true });
+        data.system.rank = applied_damage;
+        const [actor_copy] = await this.createEmbeddedDocuments('Item', [data]);
 
         // Generate a default subject based on damage type
         const wound = await WoundFactory.generate_wound(type, critical);
@@ -346,7 +353,7 @@ export class SagaMachineActor extends Actor {
                         if (wound.descriptor !== final_descriptor) wound.description = '';
 
                         // Add the descriptor to the wound
-                        await actor_copy.update({'system.specialization': final_descriptor, 'system.description': wound.description});
+                        await actor_copy.update({'system.specialized': true, 'system.specialization': final_descriptor, 'system.description': wound.description});
                     }
                 }
             },
@@ -366,6 +373,16 @@ export class SagaMachineActor extends Actor {
     async encumbrance_consequences() {
         if (!this.isOwner) return;
 
+        // One check at a time, so that adding several items at once doesn't add several consequences
+        return run_in_order(pending_encumbrance, this.uuid, () => this.update_encumbrance());
+    }
+
+    /**
+     * Add or remove the Hindered consequence (use encumbrance_consequences() instead of calling this directly)
+     *
+     * @returns {Promise<void>}
+     */
+    async update_encumbrance() {
         const encumbered = this.system.scores.encumbrance.value > this.system.scores.encumbrance.max;
         if (encumbered) {
             // If already encumbered, skip
@@ -375,13 +392,9 @@ export class SagaMachineActor extends Actor {
             if (consequences.length) return;
 
             // If not encumbered, add the consequence
-            let hindered = await standard_consequence({
-                name: 'Hindered',
-                actor: this,
-                skip_actor: true
-            });
-            [hindered] = await this.createEmbeddedDocuments('Item', [hindered]);
-            await hindered.update({ 'system.specialization': 'Encumbered', 'system.specialized': true });
+            const { data } = await find_consequence({ name: 'Hindered', actor: this, skip_actor: true });
+            Object.assign(data.system, { specialization: 'Encumbered', specialized: true });
+            await this.createEmbeddedDocuments('Item', [data]);
         }
         else {
             // Remove any encumbered consequences

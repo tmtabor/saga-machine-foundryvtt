@@ -10,7 +10,7 @@ import { create_active_effect, create_item, delete_active_effect, delete_item, d
     get_chat_log_entry_context, hotbar_drop, pre_create_active_effect, pre_delete_active_effect, pre_update_combat,
     render_chat_message, update_active_effect, update_actor, update_item } from "./system/hooks.js";
 import { sm_test_macro } from "./system/macros.js";
-import { saga_machine_path } from "./system/utils.js";
+import { localize_image, saga_machine_path } from "./system/utils.js";
 import { register_config, level_config, luck_exp_config, luck_label_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
 
 export function init_saga_machine({level = 100, luck_label = 'Luck', money_label = 'Money', 
@@ -102,6 +102,14 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         Hooks.on("renderChatMessageHTML", render_chat_message);
         Hooks.on("dropActorSheetData", drop_actor_sheet_data);
         Hooks.on("getChatMessageContextOptions", get_chat_log_entry_context);
+    });
+
+    /**
+     * Ready hook - point the images listed in the system's compendiums at this system
+     */
+    Hooks.once("ready", () => {
+        for (const pack of game.packs.filter(p => p.metadata.packageType === 'system'))
+            for (const entry of pack.index) entry.img = localize_image(entry.img);
     });
 
 }

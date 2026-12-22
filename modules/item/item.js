@@ -1,4 +1,4 @@
-import { token_actor, saga_machine_path } from "../system/utils.js";
+import { localize_image, token_actor, saga_machine_path } from "../system/utils.js";
 import { Effect } from "../game/damage.js";
 
 /**
@@ -34,6 +34,9 @@ export class SagaMachineItem extends Item {
         const allowed = await super._preCreate(data, options, user);
         if (allowed === false) return false;
 
+        // Items copied from the compendiums need their images to point at this system
+        if (this.img !== localize_image(this.img)) this.updateSource({'img': localize_image(this.img)});
+
         // Set new default icons
         const custom_icons = ['skill', 'trait', 'origin', 'path', 'ambition', 'consequence', 'action'];
         if (this.img === foundry.documents.BaseItem.DEFAULT_ICON && custom_icons.includes(this.type))
@@ -44,7 +47,9 @@ export class SagaMachineItem extends Item {
      * Derive the full name from the base name and specialization
      */
     full_name() {
-        let full_name = this.name + (this.system.specialized ? ` (${this.system.specialization})` : '');
+        // Consequences may not have been given a subject or descriptor yet
+        const specialized = this.system.specialized && (this.type !== 'consequence' || this.system.specialization);
+        let full_name = this.name + (specialized ? ` (${this.system.specialization})` : '');
         if (this.type === 'trait' && this.system.ranked) full_name += ` ${this.system.rank}`;
         this.system.full_name = full_name;
     }

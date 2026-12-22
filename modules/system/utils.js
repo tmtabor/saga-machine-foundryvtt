@@ -133,3 +133,31 @@ export function saga_machine_path() {
 export function flag_scope() {
 	return game.system.id;
 }
+
+/**
+ * Point a Saga Machine image at the running system. Compendium data always uses the paths of the standalone system,
+ * which are different when Saga Machine is embedded in a child system.
+ *
+ * @param {string} src
+ * @return {string}
+ */
+export function localize_image(src) {
+	const standalone = 'systems/saga-machine/';
+	return src?.startsWith(standalone) ? `${saga_machine_path()}/${src.slice(standalone.length)}` : src;
+}
+
+/**
+ * Run a task after all earlier tasks with the same key have finished, whether or not they succeeded
+ *
+ * @param {Map<string, Promise<*>>} queue - The last task for each key
+ * @param {string} key
+ * @param {function(): Promise<*>} task
+ * @return {Promise<*>} - The result of the task
+ */
+export async function run_in_order(queue, key, task) {
+	const previous = queue.get(key) ?? Promise.resolve();
+	const current = previous.catch(() => {}).then(task);
+	queue.set(key, current);
+	try { return await current; }
+	finally { if (queue.get(key) === current) queue.delete(key); }
+}

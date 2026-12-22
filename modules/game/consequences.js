@@ -1,9 +1,9 @@
-import { system_setting, saga_machine_path } from "../system/utils.js";
+import { localize_image, run_in_order, saga_machine_path, system_setting } from "../system/utils.js";
 
 /**
  * Put the standard Saga Machine consequences in the formated expected for Foundry status effects
  *
- * @return {{icon: string, statuses: string[], name: string, id: string, flags:{core: {overlay: string[]}, system: *}}[]}
+ * @return {{img: string, statuses: string[], name: string, id: string, flags:{core: {overlay: string[]}, system: *}}[]}
  */
 export const generate_conditions = () => {
     const system_conditions = [];
@@ -14,7 +14,7 @@ export const generate_conditions = () => {
 
     // Generate and append an object for each consequence
     standard_consequences.forEach(consequence => system_conditions.push({
-        icon: `${saga_machine_path()}/images/consequences/${consequence.slugify()}.svg`,
+        img: `${saga_machine_path()}/images/consequences/${consequence.slugify()}.svg`,
         statuses: [consequence.slugify()],
         name: consequence,
         id: consequence.slugify(),
@@ -33,38 +33,88 @@ export const generate_conditions = () => {
 }
 
 /**
- * Get a reference to a standard Saga Machine consequence if one exists on the actor, if not check for one globally, if
- * not lazily create one.
+ * Look up a consequence by name. Checks the actor first, then the world, then the compendiums, and only falls back to
+ * a blank consequence if none of those have it. Nothing is added to the actor or the world.
  *
- * @param name - The name of the consequence
- * @param actor - The actor to check
- * @param skip_actor - Skip checking the actor?
- * @param skip_global - Skip checking the global/game scope?
- * @param skip_new - Skip lazy creation?
+ * @param {string} name - The name of the consequence
+ * @param {SagaMachineActor} actor - The actor to check
+ * @param {boolean} skip_actor - Skip checking the actor? For consequences like wounds, where each one is separate
+ * @return {Promise<{existing: SagaMachineItem|null, data: {}|null}>} - Either the consequence already on the actor, or
+ *     the data to create it from
+ */
+export async function find_consequence({name, actor, skip_actor=false}) {
+    const matches = item => item.type === 'consequence' && item.name === name;
+
+    const existing = skip_actor ? null : actor?.items.find(matches);
+    if (existing) return { existing, data: null };
+
+    const source = game.items.find(i => matches(i) && !is_blank(i)) ?? await compendium_consequence(name);
+    return { existing: null, data: source ? copy_data(source) : blank_consequence(name) };
+}
+
+/**
+ * Is this an untouched blank consequence? Earlier versions saved these to the world when no match was found, and they
+ * should not take priority over the full versions in the compendiums.
+ *
+ * @param {SagaMachineItem} item
+ * @return {boolean}
+ */
+function is_blank(item) {
+    const default_icons = [foundry.documents.BaseItem.DEFAULT_ICON, `${saga_machine_path()}/images/defaults/consequence.svg`];
+    return !item.system.description && !item.effects.size && default_icons.includes(item.img);
+}
+
+/**
+ * Find a consequence in the compendiums, preferring those from the world and modules over those from the system
+ *
+ * @param {string} name
  * @return {Promise<SagaMachineItem|null>}
  */
-export async function standard_consequence({name, actor, skip_actor=false, skip_global=false, skip_new=false}) {
-    let consequence = null;
+async function compendium_consequence(name) {
+    const priority = ['world', 'module', 'system'];
+    const packs = game.packs.filter(p => p.documentName === 'Item' && p.visible)
+        .sort((a, b) => priority.indexOf(a.metadata.packageType) - priority.indexOf(b.metadata.packageType));
 
-    // Get the existing consequence on this actor, if one exists
-    if (!skip_actor)
-        consequence = actor?.items.filter(c => c.name === name && c.type === "consequence")
-            .values().next()?.value;
+    for (const pack of packs) {
+        const entry = pack.index.find(e => e.type === 'consequence' && e.name === name);
+        if (!entry) continue;
+        try { return await pack.getDocument(entry._id); }
+        catch (err) { console.warn(`Unable to load ${name} from ${pack.collection}`, err); }
+    }
+    return null;
+}
 
-    // If the consequence was not found, check for a matching globally defined consequence
-    if (!skip_global && !consequence)
-        consequence = game.items.filter(c => c.name === name && c.type === "consequence")
-            .values().next()?.value;
+/**
+ * Get the data needed to create a copy of the consequence
+ *
+ * @param {SagaMachineItem} source
+ * @return {{}}
+ */
+function copy_data(source) {
+    const data = source.toObject();
+    for (const key of ['_id', 'folder', 'sort', 'ownership']) delete data[key];
 
-    // If the consequence was still not found, create a dummy one
-    if (!skip_new && !consequence)
-        consequence = await Item.create({
-            name: name.capitalize(),
-            type: 'consequence',
-            system: { rank: 1 }
-        });
+    // Standard consequences from the system's compendiums use the same image as their status
+    const status = source.pack && game.packs.get(source.pack)?.metadata.packageType === 'system' &&
+        CONFIG.statusEffects.find(e => e.name === source.name);
+    data.img = status ? status.img : localize_image(data.img);
 
-    return consequence;
+    data.system.rank ||= 1;
+    return data;
+}
+
+/**
+ * Get the data for a consequence that has only a name and, if it is a standard consequence, an image
+ *
+ * @param {string} name
+ * @return {{}}
+ */
+function blank_consequence(name) {
+    const status = CONFIG.statusEffects.find(e => e.name === name);
+    const { subject_prompt, value_prompt } = status?.flags.system ?? {};
+    const data = { name, type: 'consequence', system: { rank: 1, specialized: !!(subject_prompt || value_prompt) } };
+    if (status) data.img = status.img;
+    return data;
 }
 
 /**
@@ -84,11 +134,7 @@ const pending_syncs = new Map();
  * @return {Promise<void>}
  */
 export async function sync_status(actor) {
-    const previous = pending_syncs.get(actor.uuid) ?? Promise.resolve();
-    const current = previous.catch(() => {}).then(() => update_statuses(actor));
-    pending_syncs.set(actor.uuid, current);
-    try { await current; }
-    finally { if (pending_syncs.get(actor.uuid) === current) pending_syncs.delete(actor.uuid); }
+    await run_in_order(pending_syncs, actor.uuid, () => update_statuses(actor));
 }
 
 /**
@@ -212,27 +258,17 @@ export async function evaluate_effect_variables(effect) {
  */
 export async function add_effect_from_ui(effect) {
         const actor = effect.target;
-        const status_name = effect.statuses.first();
 
         // If this status doesn't have a corresponding consequence, return
         if (effect?.flags?.system?.no_consequence) return;
 
-        // Get the existing consequence on this actor, if one exists
-        let consequence = actor.items.filter(c => c.name.slugify() === status_name && c.type === "consequence")
-            .values().next()?.value;
-        if (consequence) return;  // Return if found
+        // Look up the consequence, return if it is already on the actor
+        const { existing, data } = await find_consequence({ name: effect.name, actor });
+        if (existing) return;
 
-        // If the consequence was not found, check for a matching globally defined consequence
-        consequence = game.items.filter(c => c.name === effect.name && c.type === "consequence")
-            .values().next()?.value;
-
-        // If the consequence was still not found, create a dummy one
-        if (!consequence)
-            consequence = await Item.create({
-                name: status_name.capitalize(),
-                type: 'consequence',
-                system: { rank: 1 }
-            });
+        // Add a copy to the actor
+        const [consequence] = await actor.createEmbeddedDocuments('Item', [data]);
+        if (!consequence) return;
 
         // If this consequence accepts a subject, prompt the user for it
         if (effect?.flags?.system?.subject_prompt)
@@ -253,8 +289,9 @@ export async function add_effect_from_ui(effect) {
                             const subject = html.find("[name=subject]").val().trim();  // Get the user set subject
 
                             // Update the subject
-                            consequence.update({'system.specialization': subject, 'system.rank': 1});
-                            consequence.system.specialization = subject;
+                            await consequence.update({
+                                'system.specialized': true, 'system.specialization': subject, 'system.rank': 1
+                            });
 
                             // Special case for Desire and Fixated: remove other copies with a different subject
                             if (effect?.flags?.system?.remove_others)
@@ -287,20 +324,15 @@ export async function add_effect_from_ui(effect) {
                             const subject = html.find("[name=subject]").val().trim();       // Get the user set subject
                             const value = parseInt(html.find("[name=value]").val()) || 1;   // Get the user set value
 
-                            // Create update object
-                            const update = { 'system.rank': value };
-                            if (subject) update['system.specialization'] = subject;
-
                             // Update the subject and value
-                            consequence.update({'system.specialization': subject, 'system.rank': value});
+                            const update = { 'system.rank': value };
+                            if (subject) Object.assign(update, { 'system.specialized': true, 'system.specialization': subject });
+                            await consequence.update(update);
                         }
                     }
                 },
                 default: 'Confirm'
             }).render({ force: true });
-
-        // Add a copy to the actor
-        [consequence] = await actor.createEmbeddedDocuments('Item', [consequence]);
 }
 
 /**
