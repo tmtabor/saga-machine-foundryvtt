@@ -142,7 +142,7 @@ export class SagaMachineCombat extends Combat {
             for (let c of this.combatants) {
 
                 // Make a defense test for everyone
-                if (c.actor.type === "character")
+                if (c.actor?.type === "character")
                     await c.actor.test({
                         stat: 'defense', effects: [{"type": "defense"}], whisper: true, chat: true,
                         ...c.actor.total_modifiers({score: 'defense'})
@@ -153,7 +153,7 @@ export class SagaMachineCombat extends Combat {
             let content = `<h3>Round ${this.round}</h3><p><strong>Choose a Fast or Slow turn now!</strong></p><table class="sm-table">`;
             for (let c of this.combatants) {
                 if (c.hidden) continue; // Don't show hidden combatants
-                const statuses = Array.from(c.actor.statuses.map(s => s.split(/\s|-/).map(w => w.capitalize()).join(' '))).sort().join(', ');
+                const statuses = Array.from((c.actor?.statuses ?? new Set()).map(s => s.split(/\s|-/).map(w => w.capitalize()).join(' '))).sort().join(', ');
                 content += `<tr><td><strong>${c.name}</strong></td><td>${statuses ? statuses : '&mdash;'}</td></tr>`;
             }
             content += '</table>';
@@ -171,6 +171,7 @@ export class SagaMachineCombat extends Combat {
 
             // Chat messages for Bleeding and Dying consequences
             for (let c of this.combatants) {
+                if (!c.actor) continue; // Combatants without an actor have no statuses
 
                 // Test Endurance when dying, prompt to add or remove Dying conditions
                 if (c.actor.statuses.has('dying') && !c.actor.statuses.has('defeated')) {
