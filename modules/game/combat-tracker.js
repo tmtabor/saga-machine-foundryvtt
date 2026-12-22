@@ -56,11 +56,13 @@ export class SagaMachineCombatTracker extends foundry.applications.sidebar.tabs.
     async _onRender(context, options) {
         await super._onRender(context, options);
         for (const row of this.element.querySelectorAll('.combatant')) {
-            this.show_turn_complete(row, this.viewed?.combatants.get(row.dataset.combatantId));
+            const combatant = this.viewed?.combatants.get(row.dataset.combatantId);
+            this.show_turn_complete(row, combatant);
 
-            // Allow GMs to drag rows, but not the images inside, which are draggable by default
+            // Allow GMs to drag rows, but not the images inside, which are draggable by default. Combatants without
+            // initiative aren't in a group, so there is nowhere to drop them.
             if (game.user.isGM) {
-                row.draggable = true;
+                row.draggable = typeof combatant?.initiative === 'number';
                 row.querySelectorAll('img').forEach(img => img.draggable = false);
             }
         }

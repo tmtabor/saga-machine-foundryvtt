@@ -262,10 +262,28 @@
   opacity: 0.5;
 }
 
-.combat-tracker .combatant.drop-before {
-  box-shadow: inset 0 3px 0 -1px #ff6400;
+.combat-tracker .combatant.drop-before,
+.combat-tracker .combatant.drop-after {
+  position: relative;
 }
 
-.combat-tracker .combatant.drop-after {
-  box-shadow: inset 0 -3px 0 -1px #ff6400;
+/* Drawn over the active combatant's border, in a color that contrasts with it */
+.combat-tracker .combatant.drop-before::after,
+.combat-tracker .combatant.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: #2f9bff;
+  pointer-events: none;
+}
+
+.combat-tracker .combatant.drop-before::after {
+  top: 0;
+}
+
+.combat-tracker .combatant.drop-after::after {
+  bottom: 0;
 }
