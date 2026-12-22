@@ -206,6 +206,18 @@ export class SagaMachineCombat extends Combat {
     }
 
     /**
+     * Assign initiative before starting, so that the first turn goes to whoever is first in the sorted order
+     *
+     * @inheritDoc
+     * @override
+     * @return {Promise<SagaMachineCombat>}
+     */
+    async startCombat() {
+        await this.rollAll();
+        return super.startCombat();
+    }
+
+    /**
      * Update the initiative of all combatants with the matching actor
      *
      * @param {SagaMachineActor} actor
@@ -216,7 +228,25 @@ export class SagaMachineCombat extends Combat {
         if (typeof turn_type === 'undefined' || turn_type === null) return;
         const linked_combatants = game.combat.combatants.filter(c => c.actorId === actor.id);
         for (const c of linked_combatants)
-            await game.combat.setInitiative(c.id, c.getInitiativeValue())
+            await game.combat.change_group(c, c.getInitiativeValue());
+    }
+
+    /**
+     * Move a combatant to a different initiative group, without skipping anyone's turn
+     *
+     * By default, core keeps the current turn on the same combatant. That would skip everyone in between if the current
+     * combatant moves later in the round, or skip a combatant who moves ahead of the round's first turn. In those cases,
+     * keep the current turn at the same position in the order instead.
+     *
+     * @param {SagaMachineCombatant} combatant
+     * @param {number} initiative
+     * @return {Promise<void>}
+     */
+    async change_group(combatant, initiative) {
+        if (combatant.initiative === initiative) return;
+        const moves_later = combatant === this.combatant && initiative < combatant.initiative;
+        const keep_position = this.started && this.turn !== null && (this.turn === 0 || moves_later);
+        await combatant.update({ initiative }, keep_position ? { combatTurn: this.turn } : {});
     }
 
     /**
