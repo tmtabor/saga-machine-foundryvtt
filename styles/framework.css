@@ -234,9 +234,38 @@
   text-align: left;
 }
 
+/* Each group is a separate box with a solid heading. Borders are on the cells to allow for a gap between groups. */
+.chat-message .defenses-table {
+  border-collapse: separate;
+  background: none;
+}
+
+.defenses-table tbody::before {
+  content: "";
+  display: table-row;
+  height: 8px;
+}
+
 .defenses-table .defenses-group th {
-  background: rgba(0, 0, 0, 0.15);
+  background: #3b3b3b;
+  border: 2px solid #3b3b3b;
+  color: #ffffff;
   font-weight: bold;
+  letter-spacing: 0.05em;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.defenses-table tbody td:first-child {
+  border-left: 2px solid #3b3b3b;
+}
+
+.defenses-table tbody td:last-child {
+  border-right: 2px solid #3b3b3b;
+}
+
+.defenses-table tbody tr:last-child td {
+  border-bottom: 2px solid #3b3b3b;
 }
 
 /*

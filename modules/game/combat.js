@@ -288,13 +288,13 @@ export class SagaMachineCombat extends Combat {
             if (!combatants.length) return '';
             const rows = combatants.map(c => `<tr><td><strong>${Handlebars.escapeExpression(c.name)}</strong></td>` +
                 `<td>${this.chase_label(c.actor)}</td><td>${this.chase_label(c.actor, true)}</td></tr>`);
-            return `<tr class="defenses-group"><th colspan="3">${label}</th></tr>${rows.join('')}`;
+            return `<tbody><tr class="defenses-group"><th colspan="3">${label}</th></tr>${rows.join('')}</tbody>`;
         };
 
         return '<h4><strong>Defenses This Round</strong></h4><table class="sm-table defenses-table">' +
-            '<thead><tr><th>Name</th><th>Defense</th><th>Willpower</th></tr></thead><tbody>' +
+            '<thead><tr><th>Name</th><th>Defense</th><th>Willpower</th></tr></thead>' +
             group('PCs', this.turns.filter(c => !c.isNPC)) + group('NPCs', this.turns.filter(c => c.isNPC)) +
-            '</tbody></table>';
+            '</table>';
     }
 
     /**
