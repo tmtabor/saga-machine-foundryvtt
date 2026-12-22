@@ -26,5 +26,8 @@
   "homepage": "https://github.com/tmtabor/saga-machine-foundryvtt#readme",
   "devDependencies": {
     "parcel": "^2.12.0"
+  },
+  "overrides": {
+    "@lezer/lr": "1.4.10"
   }
 }
