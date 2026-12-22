@@ -105,6 +105,20 @@ export class SagaMachineCombatant extends Combatant {
  */
 export class SagaMachineCombat extends Combat {
     /**
+     * Only allow GMs to change the round, as beginning one makes tests for every combatant. Players may still end turns.
+     *
+     * @inheritDoc
+     * @override
+     */
+    async _preUpdate(changed, options, user) {
+        if (!user.isGM && 'round' in changed && changed.round !== this.round) {
+            ui.notifications.warn('Only the GM can change the round.');
+            return false;
+        }
+        return super._preUpdate(changed, options, user);
+    }
+
+    /**
      * @inheritDoc
      * @override
      * @param ids
@@ -235,28 +249,6 @@ export class SagaMachineCombat extends Combat {
     }
 
     /**
-     * Whisper a card with all combatants' defenses to the GMs
-     *
-     * Message authors can always see their own whispers, so when a player begins the round, a GM's client is asked to
-     * create the card instead. If no GM is connected, no card is created.
-     *
-     * @return {Promise<void>}
-     */
-    async whisper_defenses() {
-        if (game.user.isGM) {
-            await ChatMessage.create({
-                content: this.defenses_table(),
-                whisper: game.users.filter(u => u.isGM).map(u => u.id)
-            });
-            return;
-        }
-
-        // Failing to deliver the card shouldn't interrupt the rest of the round's tasks
-        try { await game.users.activeGM?.query(defenses_query(), { combat_id: this.id }, { timeout: 10000 }); }
-        catch (err) { console.error('SagaMachine unable to send defenses to the GM:', err); }
-    }
-
-    /**
      * Generate the table of all combatants' defenses, grouped by PCs and NPCs
      *
      * @return {string}
@@ -308,7 +300,10 @@ export class SagaMachineCombat extends Combat {
             await ChatMessage.create({content: content});
 
             // Whisper all defenses to GM
-            await this.whisper_defenses();
+            await ChatMessage.create({
+                content: this.defenses_table(),
+                whisper: game.users.filter(u => u.isGM).map(u => u.id)
+            });
 
             // Chat messages for Bleeding and Dying consequences
             for (let c of this.combatants) {
@@ -373,24 +368,6 @@ export class SagaMachineCombat extends Combat {
         });
         dialog.render({ force: true });
     }
-}
-
-/**
- * Name of the query players use to ask a GM's client to create the defenses card
- *
- * @return {string}
- */
-function defenses_query() {
-    return `${game.system.id}.whisper_defenses`;
-}
-
-/**
- * Register the handlers for queries sent between users, called on init
- */
-export function register_combat_queries() {
-    CONFIG.queries[defenses_query()] = async ({ combat_id }) => {
-        if (game.user.isGM) await game.combats.get(combat_id)?.whisper_defenses();
-    };
 }
 
 /**
