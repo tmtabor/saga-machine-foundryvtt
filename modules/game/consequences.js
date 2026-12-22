@@ -68,12 +68,36 @@ export async function standard_consequence({name, actor, skip_actor=false, skip_
 }
 
 /**
+ * The last status sync requested for each actor, by UUID
+ *
+ * @type {Map<string, Promise<void>>}
+ */
+const pending_syncs = new Map();
+
+/**
  * Sync the actor's status effects with its consequences
+ *
+ * Syncs for the same actor run one at a time. Otherwise, changes in quick succession, such as creating a consequence
+ * and then setting its rank, would each add the same missing status.
  *
  * @param actor - The actor to sync
  * @return {Promise<void>}
  */
 export async function sync_status(actor) {
+    const previous = pending_syncs.get(actor.uuid) ?? Promise.resolve();
+    const current = previous.catch(() => {}).then(() => update_statuses(actor));
+    pending_syncs.set(actor.uuid, current);
+    try { await current; }
+    finally { if (pending_syncs.get(actor.uuid) === current) pending_syncs.delete(actor.uuid); }
+}
+
+/**
+ * Add and remove the actor's status effects to match its consequences
+ *
+ * @param actor - The actor to update
+ * @return {Promise<void>}
+ */
+async function update_statuses(actor) {
     // Get the consequences and statuses
     const consequences = new Set(actor.items.filter(item => item.type === "consequence" && item.system.rank > 0 &&
         game.sagamachine.standard_consequences.includes(item.name)).map(c => c.name.slugify()));
@@ -107,7 +131,8 @@ export async function sync_status(actor) {
             const matches = actor.effects.filter(e => e.name === s);
             if (matches.length > 1) {
                 matches.shift();
-                await actor.deleteEmbeddedDocuments("ActiveEffect", matches.map(e => e.id));
+                // Only the duplicates are being removed, so the consequence itself needs to be kept
+                await actor.deleteEmbeddedDocuments("ActiveEffect", matches.map(e => e.id), { keep_consequence: true });
             }
         }
     }

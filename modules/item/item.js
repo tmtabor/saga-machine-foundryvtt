@@ -23,26 +23,21 @@ export class SagaMachineItem extends Item {
     }
 
     /**
-     * Code to run when a new SagaMachineItem is created - changes default icon
+     * Code to run before a new SagaMachineItem is created - changes default icon
+     *
+     * The icon is set before saving, rather than by an update afterward. An update right after creation would sync
+     * statuses twice at once, producing a duplicate status whose cleanup would delete the new consequence.
      *
      * @override
      */
-    async _onCreate(data, options, userId) {
-        await super._onCreate(data, options, userId);
-
-        // Return if you're not the owner of this item, or it hasn't been saved to the database
-        if (!this.isOwner || !this.id) return;
+    async _preCreate(data, options, user) {
+        const allowed = await super._preCreate(data, options, user);
+        if (allowed === false) return false;
 
         // Set new default icons
-        if (data.img === foundry.documents.BaseItem.DEFAULT_ICON) { // If default
-            if (this.type === 'skill') this.update({'img': `${saga_machine_path()}/images/defaults/skill.svg`});
-            if (this.type === 'trait') this.update({'img': `${saga_machine_path()}/images/defaults/trait.svg`});
-            if (this.type === 'origin') this.update({'img': `${saga_machine_path()}/images/defaults/origin.svg`});
-            if (this.type === 'path') this.update({'img': `${saga_machine_path()}/images/defaults/path.svg`});
-            if (this.type === 'ambition') this.update({'img': `${saga_machine_path()}/images/defaults/ambition.svg`});
-            if (this.type === 'consequence') this.update({'img': `${saga_machine_path()}/images/defaults/consequence.svg`});
-            if (this.type === 'action') this.update({'img': `${saga_machine_path()}/images/defaults/action.svg`});
-        }
+        const custom_icons = ['skill', 'trait', 'origin', 'path', 'ambition', 'consequence', 'action'];
+        if (this.img === foundry.documents.BaseItem.DEFAULT_ICON && custom_icons.includes(this.type))
+            this.updateSource({'img': `${saga_machine_path()}/images/defaults/${this.type}.svg`});
     }
 
     /**

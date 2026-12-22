@@ -157,7 +157,7 @@ export function pre_delete_active_effect(effect, options, id) {
     let continue_forward = true;
 
     // If using the status UI to delete a consequence with a subject, stop and prompt
-    if (game.user.id === id && !effect.origin && effect.statuses?.size &&
+    if (game.user.id === id && !options.keep_consequence && !effect.origin && effect.statuses?.size &&
         (effect?.flags?.system?.subject_prompt || effect?.flags?.system?.value_prompt))
         continue_forward &&= prompt_on_effect_deletion(effect);
 
@@ -174,7 +174,7 @@ export function pre_delete_active_effect(effect, options, id) {
  */
 export async function delete_active_effect(effect, options, id) {
     // If this is a status applied directly from the UI
-    if (game.user.id === id && !effect.origin && effect.statuses?.size && effect.target)
+    if (game.user.id === id && !options.keep_consequence && !effect.origin && effect.statuses?.size && effect.target)
         await remove_effect_from_ui(effect);
 
     // Deleting an effect on an item which belongs to an actor
