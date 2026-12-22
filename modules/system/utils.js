@@ -121,3 +121,15 @@ export function saga_machine_path() {
 	if (game.system.id === 'saga-machine') return 'systems/saga-machine';
 	else return `systems/${game.system.id}/saga-machine`;
 }
+
+
+/**
+ * Returns the scope under which Saga Machine document flags are stored
+ *
+ * Foundry only accepts the active system's ID as a system flag scope, and child systems have their own ID
+ *
+ * @return {string}
+ */
+export function flag_scope() {
+	return game.system.id;
+}

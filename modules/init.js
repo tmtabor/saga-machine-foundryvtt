@@ -1,6 +1,7 @@
 import { SagaMachineActor } from "./actor/actor.js";
 import { CharacterSheet, StashSheet, VehicleSheet } from "./actor/actor-sheet.js";
 import { SagaMachineCombat, SagaMachineCombatant } from "./game/combat.js";
+import { SagaMachineCombatTracker } from "./game/combat-tracker.js";
 import { generate_conditions } from "./game/consequences.js";
 import { SagaMachineItem } from "./item/item.js";
 import { SkillSheet, TraitSheet, OriginSheet, PathSheet, ConsequenceSheet, PhysicalItemSheet, AmbitionSheet,
@@ -36,6 +37,9 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         CONFIG.Item.documentClass = SagaMachineItem;
         CONFIG.Combatant.documentClass = SagaMachineCombatant
         CONFIG.Combat.documentClass = SagaMachineCombat
+
+        // Define custom UI classes
+        CONFIG.ui.combat = SagaMachineCombatTracker;
 
         // Unregister the core sheets
         foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
