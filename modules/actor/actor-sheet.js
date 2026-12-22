@@ -653,27 +653,34 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 */
 	attach_drop_events(html) {
 		// Handle drop events for containers and item groups
-			html.find('.item-group').on('drop', async event => {
-				// Get the drag event data
-				let data = null;
-				try {
-					data = JSON.parse((event.dataTransfer || event.originalEvent?.dataTransfer).getData("text/plain"));
-				} catch (error) {
-				}
-				if (!data || !data.uuid || data.type !== 'Item') return;
+		html.find('.item-group').on('drop', async event => {
+			const group = $(event.currentTarget);
 
-			// Get the item being dropped
+			// Get the drag event data
+			let data = null;
+			try {
+				data = JSON.parse((event.dataTransfer || event.originalEvent?.dataTransfer).getData("text/plain"));
+			} catch (error) {
+			}
+			if (!data || !data.uuid || data.type !== 'Item') return;
+
+			// Get the item being dropped, ignoring those that don't belong to this actor, since Foundry copies them over
 			const drop_item = await fromUuid(data.uuid);
-			if (drop_item.type !== 'item') return;
+			if (drop_item?.type !== 'item' || drop_item.parent?.uuid !== this.actor.uuid) return;
 
-			// Get the container ID, if applicable, and add the item to the container if it fits
-			const container_id = $(event.currentTarget).data('id');
-			if (container_id)
-				if (drop_item.system.container_encumbrance + $(event.currentTarget).data('encumbrance') <= $(event.currentTarget).data('max'))
-					await drop_item.update({'system.parent': container_id});
+			// If dropped on a loose item group, remove the item from its container
+			const container_id = group.data('id');
+			if (!container_id) {
+				if (drop_item.system.parent) await drop_item.update({'system.parent': null});
+				return;
+			}
 
-				// Otherwise, remove the item from the container
-				else await drop_item.update({'system.parent': null});
+			// Do nothing if the item is already in this container, or is the container itself
+			if (drop_item.system.parent === container_id || drop_item.id === container_id) return;
+
+			// Add the item to the container if it fits, otherwise leave it where it is
+			if (drop_item.system.container_encumbrance + group.data('encumbrance') <= group.data('max'))
+				await drop_item.update({'system.parent': container_id});
 		});
 	}
 
