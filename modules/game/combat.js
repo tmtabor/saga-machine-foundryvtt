@@ -46,6 +46,36 @@ export class SagaMachineCombatant extends Combatant {
     }
 
     /**
+     * The combatant's position among those with the same initiative, or -1 if it has never been given one
+     *
+     * The flag stores the initiative it applies to, so positions from other initiative groups are ignored.
+     *
+     * @return {number}
+     */
+    get group_index() {
+        const order = this.getFlag(flag_scope(), 'group_order');
+        return this.initiative !== null && order?.initiative === this.initiative ? order.index : -1;
+    }
+
+    /**
+     * Combatants always go to the end of the group when their initiative changes
+     *
+     * @inheritDoc
+     * @override
+     */
+    async _preUpdate(changed, options, user) {
+        const allowed = await super._preUpdate(changed, options, user);
+        if (allowed === false) return false;
+
+        const initiative = changed.initiative;
+        if (typeof initiative === 'number' && initiative !== this.initiative) {
+            const group = this.parent?.combatants.filter(c => c !== this && c.initiative === initiative) ?? [];
+            const index = Math.max(-1, ...group.map(c => c.group_index)) + 1;
+            foundry.utils.setProperty(changed, `flags.${flag_scope()}.group_order`, { initiative, index });
+        }
+    }
+
+    /**
      * Has this combatant been marked as having completed its turn this round?
      *
      * The flag stores a round number, so all marks lapse on their own when a new round begins.
@@ -105,6 +135,60 @@ export class SagaMachineCombat extends Combat {
         if ( updateTurn && this.combatant?.id ) await this.update({turn: this.turns.findIndex(t => t.id === this.combatant?.id)});
 
         return this;
+    }
+
+    /**
+     * Sort by initiative, then by custom order within the initiative group, then by ID
+     *
+     * Core calls this unbound, so it cannot reference `this`. Combatants without a position sort first, which ensures
+     * that those moved to the end of the group are always last.
+     *
+     * @inheritDoc
+     * @override
+     * @param {SagaMachineCombatant} a
+     * @param {SagaMachineCombatant} b
+     * @return {number}
+     */
+    _sortCombatants(a, b) {
+        const ia = a.initiative ?? -Infinity;
+        const ib = b.initiative ?? -Infinity;
+        if (ia !== ib) return ib - ia;
+        return (a.group_index - b.group_index) || (a.id > b.id ? 1 : -1);
+    }
+
+    /**
+     * Can the dragged combatant be moved next to the target? Only GMs may do so, and only within an initiative group.
+     *
+     * @param {string} dragged_id
+     * @param {string} target_id
+     * @return {boolean}
+     */
+    can_reorder(dragged_id, target_id) {
+        const dragged = this.combatants.get(dragged_id);
+        const target = this.combatants.get(target_id);
+        return game.user.isGM && !!dragged && !!target && dragged !== target &&
+            dragged.initiative !== null && dragged.initiative === target.initiative;
+    }
+
+    /**
+     * Move a combatant directly before or after another in the same initiative group
+     *
+     * @param {string} dragged_id
+     * @param {string} target_id
+     * @param {boolean} after
+     * @return {Promise<void>}
+     */
+    async reorder_combatant(dragged_id, target_id, after) {
+        if (!this.can_reorder(dragged_id, target_id)) return;
+
+        const dragged = this.combatants.get(dragged_id);
+        const initiative = dragged.initiative;
+        const group = this.turns.filter(c => c.initiative === initiative && c !== dragged);
+        group.splice(group.findIndex(c => c.id === target_id) + (after ? 1 : 0), 0, dragged);
+
+        // Core keeps the current turn on the same combatant when the order changes
+        await this.updateEmbeddedDocuments('Combatant', group.map((c, index) => (
+            { _id: c.id, [`flags.${flag_scope()}.group_order`]: { initiative, index } })));
     }
 
     /**

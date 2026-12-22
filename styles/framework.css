@@ -257,3 +257,15 @@
   color: #4caf50;
   margin-right: 5px;
 }
+
+.combat-tracker .combatant.dragging {
+  opacity: 0.5;
+}
+
+.combat-tracker .combatant.drop-before {
+  box-shadow: inset 0 3px 0 -1px #ff6400;
+}
+
+.combat-tracker .combatant.drop-after {
+  box-shadow: inset 0 -3px 0 -1px #ff6400;
+}
