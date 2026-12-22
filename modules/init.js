@@ -1,6 +1,6 @@
 import { SagaMachineActor } from "./actor/actor.js";
 import { CharacterSheet, StashSheet, VehicleSheet } from "./actor/actor-sheet.js";
-import { SagaMachineCombat, SagaMachineCombatant } from "./game/combat.js";
+import { register_combat_queries, SagaMachineCombat, SagaMachineCombatant } from "./game/combat.js";
 import { SagaMachineCombatTracker } from "./game/combat-tracker.js";
 import { generate_conditions } from "./game/consequences.js";
 import { SagaMachineItem } from "./item/item.js";
@@ -83,6 +83,9 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         CONFIG.specialStatusEffects.INCAPACITATED = 'unconscious';
         CONFIG.specialStatusEffects.INVISIBLE = 'hidden'
         game.sagamachine.standard_consequences = CONFIG.statusEffects.map(s => s.name);
+
+        // Register queries sent between users
+        register_combat_queries();
 
         // Register hooks
         Hooks.on('updateActor', update_actor);

@@ -214,3 +214,27 @@
   justify-content: center;
   text-align: center;
 }
+/*
+  DEFENSES CHAT CARD
+*/
+
+.defenses-table th:not(:first-child),
+.defenses-table td:not(:first-child) {
+  text-align: center;
+  width: 1%;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.defenses-table thead th {
+  white-space: nowrap;
+}
+
+.defenses-table th:first-child {
+  text-align: left;
+}
+
+.defenses-table .defenses-group th {
+  background: rgba(0, 0, 0, 0.15);
+  font-weight: bold;
+}
