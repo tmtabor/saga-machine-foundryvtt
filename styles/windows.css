@@ -1,0 +1,240 @@
+/*
+  THE BASICS OF EVERY WINDOW
+
+  Foundry once styled the contents of windows this way, and the themes are written on top of it. Every selector is inside of
+  :where() or has a single element, so that anything in a theme takes priority.
+*/
+
+:where(.application.saga-machine) {
+  line-height: normal;
+}
+
+:where(.application.saga-machine) > .window-content {
+  background: var(--saga-machine-parchment) repeat;
+  backdrop-filter: none;
+  color: #191813;
+}
+
+:where(.application.saga-machine > .window-content) > form {
+  flex: 1;
+}
+
+/* Text */
+
+:where(.application.saga-machine .window-content) :is(h1, h2, h3, h4) {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-family: var(--font-primary);
+  font-weight: normal;
+  line-height: unset;
+  color: inherit;
+}
+
+:where(.application.saga-machine .window-content) h1 {
+  font-size: 2em;
+  border-bottom: 2px solid #782e22;
+}
+
+:where(.application.saga-machine .window-content) h2 {
+  font-size: 1.5em;
+  border-bottom: 1px solid #782e22;
+}
+
+:where(.application.saga-machine .window-content) h3 {
+  font-size: 1.25em;
+  border-bottom: 1px solid #782e22;
+}
+
+:where(.application.saga-machine .window-content) h4 {
+  font-size: 1em;
+}
+
+:where(.application.saga-machine .window-content) p {
+  margin: 0.5em 0;
+}
+
+:where(.application.saga-machine .window-content) .hint {
+  flex: 0 0 100%;
+  margin: 3px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: #4b4a44;
+}
+
+:where(.application.saga-machine .window-content) li {
+  margin: unset;
+}
+
+:where(.application.saga-machine .window-content) a:hover {
+  text-shadow: 0 0 8px #ff0000;
+}
+
+:where(.application.saga-machine .window-content) a.content-link {
+  padding: 1px 4px;
+  background: #ddd;
+  border: 1px solid #4b4a44;
+  border-radius: 2px;
+  color: inherit;
+  white-space: nowrap;
+  word-break: break-all;
+}
+
+:where(.application.saga-machine .window-content) a.content-link i {
+  margin-right: 0.25em;
+  color: #7a7971;
+}
+
+:where(.application.saga-machine .window-content) a.content-link.broken {
+  background: rgba(255, 0, 0, 0.05);
+  border: 1px dashed red;
+}
+
+/* Images */
+
+:where(.application.saga-machine .window-content) img {
+  box-sizing: border-box;
+  max-width: 100%;
+  border: 1px solid #000;
+  border-radius: 2px;
+}
+
+:where(.application.saga-machine .window-content) img[data-action] {
+  cursor: var(--cursor-pointer);
+}
+
+/* Fields */
+
+:where(.application.saga-machine .window-content) input:is([type=text], [type=number]) {
+  width: calc(100% - 2px);
+  min-width: 20px;
+  height: 26px;
+  margin: 0;
+  padding: 1px 3px;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid #7a7971;
+  border-radius: 3px;
+  color: #191813;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: inherit;
+}
+
+:where(.application.saga-machine .window-content) :is(input, select):focus {
+  box-shadow: 0 0 5px #ff0000;
+  outline: none;
+}
+
+:where(.application.saga-machine .window-content) input:disabled {
+  border: none;
+  color: #4b4a44;
+}
+
+:where(.application.saga-machine .window-content) input::placeholder {
+  color: #4b4a44;
+  opacity: 1;
+}
+
+:where(.application.saga-machine .window-content) input[type=checkbox] {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 3px 5px;
+  appearance: auto;
+  accent-color: #666;
+}
+
+:where(.application.saga-machine .window-content) input[type=checkbox]::before,
+:where(.application.saga-machine .window-content) input[type=checkbox]::after {
+  content: none;
+}
+
+:where(.application.saga-machine .window-content) select {
+  width: auto;
+  height: 27px;
+  padding: 0 3px;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid #7a7971;
+  border-radius: 3px;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  text-overflow: ellipsis;
+}
+
+:where(.application.saga-machine .window-content) option {
+  background: #dad8cc;
+}
+
+:where(.application.saga-machine .window-content) button:not(prose-mirror button) {
+  display: inline-block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0 1px;
+  padding: 1px 6px;
+  background: rgba(0, 0, 0, 0.1);
+  border: 2px groove #f0f0e0;
+  border-radius: 3px;
+  color: #191813;
+  font-family: var(--font-primary);
+  font-size: 14px;
+  line-height: 28px;
+}
+
+:where(.application.saga-machine .window-content) button:not(prose-mirror button):is(:hover, :focus) {
+  box-shadow: 0 0 5px #ff0000;
+  outline: none;
+}
+
+/* Tabs */
+
+:where(.application.saga-machine .window-content) .tabs {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0;
+  margin: 4px 0;
+  border-top: 1px solid #b5b3a4;
+  border-bottom: 1px solid #b5b3a4;
+  line-height: unset;
+}
+
+:where(.application.saga-machine .window-content) .tabs > [data-tab] {
+  padding: 8px 12px;
+}
+
+:where(.application.saga-machine .window-content) .tabs > [data-tab].active {
+  text-shadow: 0 0 10px #ff0000;
+}
+
+/* Text editors */
+
+:where(.application.saga-machine .window-content) prose-mirror {
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+:where(.application.saga-machine .window-content) prose-mirror button.toggle {
+  display: none;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: rgba(255, 255, 240, 0.8);
+  border: 1px solid #b5b3a4;
+  line-height: 26px;
+}
+
+:where(.application.saga-machine .window-content) prose-mirror:hover button.toggle:enabled {
+  display: block;
+}
+
+/* Its image is dark, and would be turned light on the title bar's behalf */
+
+:where(.application.saga-machine) > .window-resize-handle {
+  filter: none;
+}

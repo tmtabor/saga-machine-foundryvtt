@@ -70,6 +70,10 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         register_config('stress', stress_config, stress);
         register_config('theme', theme_config, theme);
 
+        // The background of every window, which stylesheets can't refer to on their own because our folder may vary
+        document.documentElement.style.setProperty('--saga-machine-parchment',
+            `url("${foundry.utils.getRoute('ui/parchment.jpg')}")`);
+
         // Load the appropriate theme stylesheet
         const theme_sheet = game.settings.get('saga-machine', 'theme');
         const stylesheet = `${saga_machine_path()}/styles/${theme_sheet}.css`;

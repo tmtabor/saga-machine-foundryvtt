@@ -2,7 +2,8 @@ import Tagify from "../libraries/tagify.min.js";
 import { SCORE_OPTIONS, STAT_OPTIONS } from "../game/tests.js";
 import { ActionHelper, SagaMachineItem } from "./item.js";
 import { ModifierSet } from "../game/modifiers.js";
-import { mock_id, saga_machine_path } from "../system/utils.js";
+import { SagaMachineSheet } from "../system/sheet.js";
+import { mock_id } from "../system/utils.js";
 import { Effect } from "../game/damage.js";
 
 /**
@@ -45,122 +46,67 @@ export const ITEM_AVAILABILITY = {
 };
 
 /**
- * Extend the basic ItemSheet with some very simple modifications
+ * What the sheets of every type of item have in common
  */
-export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
-    /**********************************
-     * METHODS THAT SET BASIC OPTIONS *
-     **********************************/
+export class SagaMachineItemSheet extends SagaMachineSheet(foundry.applications.sheets.ItemSheetV2) {
+    /** @override */
+    static DEFAULT_OPTIONS = {
+        classes: ['item'],
+        position: { width: 600, height: 360 }
+    };
 
-	/**
-	 * Override the default ID to avoid issues with bundlers (like Parcel) mangling class names.
-	 * 
-	 * @override
-	 * @returns {string}
-	 */
-	get id() { return `saga-machine-item-${this.document.uuid.replace(/\./g, "-")}`; }
+    /** @override */
+    static SCROLLABLE = ['.basics', '.actions', '.effects', '.description'];
 
-    /**
-     * The default options for item sheets
-     *
-     * @override
-     * @returns {DocumentSheetOptions}
-     * */
-    static get defaultOptions() {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            classes: ["saga-machine", "sheet", "item"],
-            width: 600,
-            height: 360,
-            tabs: [{navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: "basics"}],
-            scrollY: [".basics", ".actions", "effects", ".description"]
-        });
+    /** @override */
+    get template() { return `templates/items/${this.item.type}-sheet.html`; }
+
+    /** @override */
+    activate_listeners(form) {
+        super.activate_listeners(form);
+
+        this.listen('.actions .item-create', 'click', this.add_action);
+        this.listen('.actions .action-edit', 'click', this.edit_action);
+        this.listen('.actions .action-delete', 'click', this.delete_action);
+
+        this.listen('.effect-create', 'click', this.on_create_effect);
+        this.listen('.effect-edit', 'click', this.on_edit_effect);
+        this.listen('.effect-delete', 'click', this.on_delete_effect);
+        this.listen('.effect-toggle', 'click', this.on_toggle_effect);
     }
 
     /**
-     * Dynamically set the HTML template for the item type
+     * Ignore effects dropped onto items, since not every type of item shows its effects
      *
-     * @returns {string}
+     * @override
      */
-    get template() {
-        return `${saga_machine_path()}/templates/items/${this.item.type}-sheet.html`;
-    }
-
-    /**********************************
-     * METHODS THAT HANDLE SHEET DATA *
-     **********************************/
-
-    /**
-     * @inheritdoc
-     * @override
-     * @return Context
-     * */
-    getData() {
-        return super.getData();
-    }
-
-    /****************************************
-     * METHODS THAT SET SHEET INTERACTIVITY *
-     ****************************************/
-
-    /**
-     * @inheritdoc
-     * @override
-     * @param {JQuery} html
-     * */
-    activateListeners(html) {
-        super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-
-        // Handle actions
-        html.find('.actions .item-create').click(this.add_action.bind(this));
-        html.find('.actions .action-edit').click(this.edit_action.bind(this));
-        html.find('.actions .action-delete').click(this.delete_action.bind(this));
-    }
-
-    /**
-     * Toggle edit/display of provided fields in origins/paths
-     *
-     * @param {Event} event
-     */
-    toggle_items_provided(event) {
-        event.preventDefault();
-        const target = $(event.target);
-        target.parent().find('.items-provided').each((i, e) => {
-            if ($(e).is(':visible')) e.style.display = 'none';
-            else e.style.display = 'block';
-        });
-    }
+    async _onDropActiveEffect() { return null; }
 
     /**************************************
      * METHODS THAT HANDLE ACTIVE EFFECTS *
      **************************************/
 
     /**
-     * Handle creating active effects
+     * Find the effect in the row that was clicked
      *
      * @param {Event} event
+     * @return {ActiveEffect|undefined}
+     */
+    clicked_effect(event) { return this.item.effects.get(event.currentTarget.closest('.effect').dataset.id); }
+
+    /**
+     * Handle creating active effects
+     *
      * @return {Promise<void>}
      */
-    async on_create_effect(event) {
-        event.preventDefault();
-        return await ActiveEffect.create({name: 'New Effect'}, {parent: this.item});
-    }
+    async on_create_effect() { await ActiveEffect.create({ name: 'New Effect' }, { parent: this.item }); }
 
     /**
      * Handle editing active effects
      *
      * @param {Event} event
-     * @return {Promise<void>}
      */
-    async on_edit_effect(event) {
-        const box = $(event.target).closest('.effect');
-        const id = box.data("id");
-        const name = box.data("name");
-        const effect = id ? this.item.effects.get(id) : this.item.effects.getName(name);
-        if (effect) effect.sheet.render({ force: true });
-    }
+    on_edit_effect(event) { this.clicked_effect(event)?.sheet.render({ force: true }); }
 
     /**
      * Handle deleting active effects
@@ -168,15 +114,7 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
      * @param {Event} event
      * @return {Promise<void>}
      */
-    async on_delete_effect(event) {
-        const box = $(event.target).closest('.effect');
-        const id = box.data("id");
-        const name = box.data("name");
-        const effect = id ? this.item.effects.get(id) : this.item.effects.getName(name);
-        await effect.delete();
-        if (box && box.length) box[0].style.display = 'none';
-        await this.render();
-    }
+    async on_delete_effect(event) { await this.clicked_effect(event)?.delete(); }
 
     /**
      * Effect activate / disabled
@@ -185,11 +123,8 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
      * @return {Promise<void>}
      */
     async on_toggle_effect(event) {
-        const box = $(event.target).closest('.effect');
-        const id = box.data("id");
-        const name = box.data("name");
-        const effect = id ? this.item.effects.get(id) : this.item.effects.getName(name);
-        effect.update({'disabled': !effect.disabled});
+        const effect = this.clicked_effect(event);
+        await effect?.update({ disabled: !effect.disabled });
     }
 
     /*******************************
@@ -199,28 +134,24 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
     /**
      * Add a new action to the list
      */
-    add_action() {
-        if (!this.isEditable) return;
-
+    async add_action() {
         // Assemble the default action spec, based on item type and properties
-        const spec = { name: this.item.name, type: "action", _id: mock_id(), img: this.item.img, system: {} };
-        if (this.item.system.description) spec.system.description = this.item.system.description;
-        if (this.item.type === 'item') {
-            spec.system.properties = this.item.system.properties;
-            if (this.item.system.group === 'Weapons') spec.system.group = 'Attacks';
+        const { name, img, type, system } = this.item;
+        const spec = { name, type: 'action', _id: mock_id(), img, system: {} };
+        if (system.description) spec.system.description = system.description;
+        if (type === 'item') {
+            spec.system.properties = system.properties;
+            if (system.group === 'Weapons') spec.system.group = 'Attacks';
         }
-        if (this.item.type === 'skill') {
-            spec.system.skill = this.item.system.full_name;
-            spec.system.stat = this.item.system.default;
-            if (this.item.system.group === 'Powers') spec.system.group = 'Powers';
-            if (this.item.system.group === 'Maneuvers') spec.system.group = 'Attacks';
-            if (this.item.system.group === 'Opening Moves') spec.system.group = 'Attacks';
-            if (this.item.system.group === 'Stances') spec.system.group = 'Attacks';
+        if (type === 'skill') {
+            spec.system.skill = system.full_name;
+            spec.system.stat = system.default;
+            if (system.group === 'Powers') spec.system.group = 'Powers';
+            if (['Maneuvers', 'Opening Moves', 'Stances'].includes(system.group)) spec.system.group = 'Attacks';
         }
 
         const action = new SagaMachineItem(spec, { parent: this.item, parentCollection: this.item.collection });
-        this.item.system.actions.push(action.toJSON());
-        this.item.update({'system.actions': this.item.system.actions});
+        await this.item.update({ 'system.actions': [...system.actions, action.toJSON()] });
     }
 
     /**
@@ -229,12 +160,9 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
      * @param {Event} event
      */
     edit_action(event) {
-        const box = $(event.target).closest('.action');
-        const index = box.data("id");
-
-        if (index > this.item.system.actions.length) return;
-        const action = new SagaMachineItem(this.item.system.actions[index],
-            { parent: this.item, parentCollection: this.item.collection });
+        const data = this.item.system.actions[event.currentTarget.closest('.action').dataset.id];
+        if (!data) return;
+        const action = new SagaMachineItem(data, { parent: this.item, parentCollection: this.item.collection });
         action.sheet.render({ force: true });
     }
 
@@ -243,69 +171,9 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
      *
      * @param {Event} event
      */
-    delete_action(event) {
-        const box = $(event.target).closest('.action')
-        const index = box.data("id");
-        this.item.system.actions.splice(index, 1);
-        this.item.update({'system.actions': this.item.system.actions});
-        box.remove();
-    }
-
-    /****************************************
-     * METHODS THAT SUPPORT ORIGINS / PATHS *
-     ****************************************/
-
-    /**
-     * Parses items in the provided fields of origins and paths
-     *
-     * @param {string} type - The type of SagaMachineItem
-     * @param {string} property - The comma separated list of items to parse
-     * @return {string}
-     */
-    items_provided(type, property) {
-
-        if (!property) return '&horbar;';
-
-        const return_list = [];
-        const items_array = property.split(',').map(t => t.trim());
-        for (let raw_name of items_array) {
-            const match = this.matching_item(type, raw_name);
-            const [item, name, specialization, rank] = [match.item, match.name, match.specialization, match.rank];
-            if (!item) return_list.push(`<a class="content-link broken" draggable="true" data-type="${type}" data-name="${name}" data-specialization="${specialization}" data-rank="${rank}"><i class="fas fa-unlink"></i>${raw_name}</a>`);
-            else return_list.push(`<a class="content-link" draggable="true" data-uuid="${item.uuid}" data-id="${item.id}" data-type="Item" data-specialization="${specialization}" data-rank="${rank}" data-tooltip="Item"><i class="fas fa-suitcase"></i>${raw_name}</a>`);
-        }
-
-        return return_list.join(', ');
-    }
-
-    /**
-     * Find the SagaMachineItem that matches the name and specialization
-     *
-     * @param {string} type - The SagaMachineItem type
-     * @param {string} raw_name - The raw name in "Name (Specialization) Rank" format
-     * @return {{item: SagaMachineItem, name:string, specialization: string, rank: number|string}}
-     */
-    matching_item(type, raw_name) {
-        // Extract rank
-        let parts = raw_name.split(' ');
-        let rank = parts[parts.length - 1];
-        if (isNaN(Number(rank))) rank = '';
-
-        // Extract specialization, if any
-        let specialization = raw_name.match(/\(([^\)]+)\)/);
-        if (specialization) specialization = specialization[specialization.length - 1];
-        else specialization = '';
-
-        // Extract name
-        let name = raw_name.slice(0, raw_name.length - rank.length);
-        parts = name.split('(');
-        if (parts.length > 1) name = parts[0];
-        name = name.trim()
-
-        // Query for matching items, return null if not found
-        const matches = game.items.filter(i => i.type === type && i.name === name);
-        if (matches.length) return {item: matches[0], name: name, specialization: specialization, rank: rank}
-        else return {item: null, name: name, specialization: specialization, rank: rank};
+    async delete_action(event) {
+        const index = Number(event.currentTarget.closest('.action').dataset.id);
+        await this.item.update({ 'system.actions': this.item.system.actions.filter((_, i) => i !== index) });
     }
 }
 
@@ -313,233 +181,163 @@ export class SagaMachineItemSheet extends foundry.appv1.sheets.ItemSheet {
  * Item sheet functionality for skills
  */
 export class SkillSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        // Add constant for item availability
+    /** @override */
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
         context.data.system.SKILL_DEFAULTS = SKILL_DEFAULTS;
-
         return context;
     }
-
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-	}
 }
 
 /**
  * Item sheet functionality for traits
  */
-export class TraitSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-
-        html.find('.effect-create').on('click', this.on_create_effect.bind(this));  // Create active effect
-        html.find('.effect-edit').on('click', this.on_edit_effect.bind(this));      // Open active effect sheet
-        html.find('.effect-delete').on('click', this.on_delete_effect.bind(this));  // Delete active effect
-        html.find('.effect-toggle').on('click', this.on_toggle_effect.bind(this));  // Toggle effect on/off
-	}
-}
+export class TraitSheet extends SagaMachineItemSheet {}
 
 /**
  * Item sheet functionality for origins
  */
 export class OriginSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        context.data.system.skills_provided = this.items_provided('skill', context.data.system.skills);
-        context.data.system.traits_provided = this.items_provided('trait', context.data.system.traits);
-        context.data.system.equipment_provided = this.items_provided('item', context.data.system.equipment);
-
+    /** @override */
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
+        const { system } = context.data;
+        system.skills_provided = this.items_provided('skill', system.skills);
+        system.traits_provided = this.items_provided('trait', system.traits);
+        system.equipment_provided = this.items_provided('item', system.equipment);
         return context;
     }
 
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
+    /** @override */
+    activate_listeners(form) {
+        super.activate_listeners(form);
+        this.listen('.items-provided', 'contextmenu', this.toggle_items_provided);
+    }
 
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
+    /**
+     * Toggle edit/display of provided fields
+     *
+     * @param {Event} event
+     */
+    toggle_items_provided(event) {
+        event.preventDefault();
+        for (const element of event.currentTarget.parentElement.querySelectorAll('.items-provided'))
+            element.style.display = element.checkVisibility() ? 'none' : 'block';
+    }
 
-        // Toggle edit/display of provided fields in origins/paths
-        html.find('.items-provided').on("contextmenu", this.toggle_items_provided.bind(this));
-	}
+    /**
+     * Turn a list of what is provided into links
+     *
+     * @param {string} type - The type of SagaMachineItem
+     * @param {string} property - The comma separated list of items to parse
+     * @return {string}
+     */
+    items_provided(type, property) {
+        if (!property) return '&horbar;';
+
+        const { escapeHTML } = foundry.utils;
+        return property.split(',').map(raw_name => {
+            const match = this.matching_item(type, raw_name.trim());
+            const { item } = match;
+            const text = escapeHTML(raw_name.trim());
+            const [name, specialization, rank] = [match.name, match.specialization, match.rank].map(t => escapeHTML(t));
+            const details = `data-specialization="${specialization}" data-rank="${rank}"`;
+            if (!item) return `<a class="content-link broken" draggable="true" data-type="${type}" data-name="${name}" ${details}><i class="fas fa-unlink"></i>${text}</a>`;
+            return `<a class="content-link" draggable="true" data-uuid="${item.uuid}" data-id="${item.id}" data-type="Item" ${details} data-tooltip="Item"><i class="fas fa-suitcase"></i>${text}</a>`;
+        }).join(', ');
+    }
+
+    /**
+     * Find the SagaMachineItem that matches the name and specialization
+     *
+     * @param {string} type - The SagaMachineItem type
+     * @param {string} raw_name - The raw name in "Name (Specialization) Rank" format
+     * @return {{item: SagaMachineItem|null, name: string, specialization: string, rank: string}}
+     */
+    matching_item(type, raw_name) {
+        // Extract rank
+        let rank = raw_name.split(' ').at(-1);
+        if (isNaN(Number(rank))) rank = '';
+
+        const specialization = raw_name.match(/\(([^)]+)\)/)?.[1] ?? '';
+        const name = raw_name.slice(0, raw_name.length - rank.length).split('(')[0].trim();
+        return { item: game.items.find(i => i.type === type && i.name === name) ?? null, name, specialization, rank };
+    }
 }
 
 /**
  * Item sheet functionality for paths
  */
-export class PathSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        context.data.system.skills_provided = this.items_provided('skill', context.data.system.skills);
-        context.data.system.traits_provided = this.items_provided('trait', context.data.system.traits);
-        context.data.system.equipment_provided = this.items_provided('item', context.data.system.equipment);
-
-        return context;
-    }
-
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-
-        // Toggle edit/display of provided fields in origins/paths
-        html.find('.items-provided').on("contextmenu", this.toggle_items_provided.bind(this));
-	}
-}
+export class PathSheet extends OriginSheet {}
 
 /**
  * Item sheet functionality for consequence
  */
-export class ConsequenceSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-
-        html.find('.effect-create').on('click', this.on_create_effect.bind(this));  // Create active effect
-        html.find('.effect-edit').on('click', this.on_edit_effect.bind(this));      // Open active effect sheet
-        html.find('.effect-delete').on('click', this.on_delete_effect.bind(this));  // Delete active effect
-        html.find('.effect-toggle').on('click', this.on_toggle_effect.bind(this));  // Toggle effect on/off
-	}
-}
+export class ConsequenceSheet extends SagaMachineItemSheet {}
 
 /**
  * Item sheet functionality for items
  */
 export class PhysicalItemSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        // Add constant for item availability
+    /** @override */
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
         context.data.system.ITEM_AVAILABILITY = ITEM_AVAILABILITY;
-
         return context;
     }
-
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
-	}
 }
 
 /**
  * Item sheet functionality for ambitions
  */
 export class AmbitionSheet extends SagaMachineItemSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        // Add constant for ambition types
+    /** @override */
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
         context.data.system.AMBITION_TYPES = AMBITION_TYPES;
-
         return context;
     }
 }
 
 /**
- * Item sheet functionality for actions
+ * Fields that are part of an effect, instead of the action itself
+ *
+ * @type {string[]}
+ */
+const EFFECT_FIELDS = ['consequence_name', 'consequence_subject', 'damage_type', 'damage_value', 'effect_target', 'effect_type',
+    'effect_when', 'message_key', 'message_value'];
+
+/**
+ * Item sheet functionality for actions. An action may be an item of an actor, or stored inside of the item that provides it.
  */
 export class ActionSheet extends SagaMachineItemSheet {
+    /** @override */
+    static DEFAULT_OPTIONS = {
+        position: { width: 550, height: 600 }
+    };
+
     /**
-     * @inheritdoc
-     * @override
-     * */
-    static get defaultOptions() {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            width: 550,
-            height: 600
-        });
+     * Whether the action is stored inside of another item
+     *
+     * @return {boolean}
+     */
+    get is_inside_item() { return this.item.parent instanceof SagaMachineItem; }
+
+    /** @override */
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
+        const { system } = context.data;
+        for (const name of ['modifiers', 'properties'])
+            if (Array.isArray(system[name])) system[name] = system[name].join(',');
+        return Object.assign(context, { STAT_OPTIONS, SCORE_OPTIONS, actor: this.actor });
     }
 
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-    getData() {
-        const context = super.getData();
-
-        // Add constant for ambition types
-        context.data.system.STAT_OPTIONS = STAT_OPTIONS;
-        context.data.system.SCORE_OPTIONS = SCORE_OPTIONS;
-
-        return context;
-    }
-
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-        // Everything below here is only needed if the sheet is editable
-        if (!this.isEditable) return;
+    /** @override */
+    activate_listeners(form) {
+        super.activate_listeners(form);
 
         // Initialize the Tagify widgets used for modifiers and properties
-        const tag_inputs = html.find('.tag-input');
-        for (const input of tag_inputs) {
-            if (input.getAttribute('name') === 'system.modifiers' && Array.isArray(this.item.system.modifiers))
-                input.value = this.item.system.modifiers.join(',');
-            if (input.getAttribute('name') === 'system.properties' && Array.isArray(this.item.system.properties))
-                input.value = this.item.system.properties.join(',');
-
+        for (const input of form.querySelectorAll('.tag-input')) {
             const tagify = new Tagify(input, {
                 duplicates: true,
                 transformTag: tag_data => {
@@ -552,16 +350,14 @@ export class ActionSheet extends SagaMachineItemSheet {
         }
 
         // Blank other score or stat with new selection
-        const stat = html.find("select.stat[name='system.stat']");
-        const score = html.find("select.score[name='system.stat']");
-        stat.on('change', () => score.val(''));
-        score.on('change', () => stat.val(''));
+        const [stat, score] = ['stat', 'score'].map(name => form.querySelector(`select.${name}[name="system.stat"]`));
+        stat.addEventListener('change', () => score.value = '');
+        score.addEventListener('change', () => stat.value = '');
 
         // Handle effects
-        this.draw_effects(html);
-        html.find('.action-row .item-create').click(this.add_effect.bind(this));
-        html.find('.action-row .item-delete').click(this.delete_effect.bind(this));
-	}
+        this.draw_effects(form);
+        this.listen('.action-row .item-create', 'click', this.add_effect);
+    }
 
     /**
      * Save changes to a tag widget once the user leaves it, instead of after each tag. Saving draws the sheet again, which
@@ -597,88 +393,54 @@ export class ActionSheet extends SagaMachineItemSheet {
      * @inheritDoc
      * @override
      */
-    async close(options={}) {
-        for (const { __tagify: tagify } of this.element.find('.tag-input')) {
+    async _preClose(options) {
+        for (const { __tagify: tagify } of this.form.querySelectorAll('.tag-input')) {
             const text = tagify?.DOM.input.textContent.trim();
             if (text) tagify.addTags(text, true);
         }
-        return super.close(options);
+        await super._preClose(options);
     }
 
     /**
-     * Get the action form data, with special handling for stat, tags and effects
-     *
-     * @inheritDoc
-     * @override
-    */
-    _getSubmitData(updateData={}) {
-        const data = super._getSubmitData(updateData);
-
-        // DATA FORMAT {
-        //     "name": "Staunch Bleeding",
-        //     "system.group": "Reactions",
-        //     "system.stat": ["speed", ""],
-        //     "system.skill": "Medicine",
-        //     "system.tn": "12",
-        //     "system.modifiers": '[{"value":"Aim ⊕","style":"--tag-bg:#9dd1ab"}]',
-        //     "system.properties": "",
-        //     "system.effects": "",
-        //     "img": "icons/svg/item-bag.svg"
-        // };
-
-        // Special handling for stat / score
-        if ('system.stat' in data && Array.isArray(data['system.stat']) && data['system.stat'].length >= 2)
-            data['system.stat'] = !!data['system.stat'][0] ? data['system.stat'][0] : data['system.stat'][1];
-
-        // Special handling for modifier / property tag widgets. Ask the widget for its tags, since it takes a moment to copy
-        // them to its input. Until then the input has out of date or plain text.
-        for (const input of this.form.querySelectorAll('.tag-input'))
-            if (input.name in data && input.__tagify) data[input.name] = input.__tagify.value.map(tag => tag.value);
-
-        // Special handling for effects
-
-        return data
-    }
-
-    /**
-     * Handle submitting the form differently depending on whether the action is owned by an actor or an item
+     * Special handling for the stat, tags and effects
      *
      * @inheritDoc
      * @override
      */
-    async _onSubmit(event, {updateData=null, preventClose=false, preventRender=false}={}) {
-        event.preventDefault();
+    _processFormData(event, form, form_data) {
+        const data = form_data.object;
 
-        // If owned by an item, merge into the parent's actions list and save
-        if (this.item.parent instanceof SagaMachineItem) {
-            // Get the form data
-            const form_data = this._getSubmitData(updateData);
+        // There are separate lists of stats and scores, and at least one of them is blank
+        if (Array.isArray(data['system.stat'])) data['system.stat'] = data['system.stat'].find(stat => stat) ?? '';
 
-            // Remove unnecessary keys used for effects
-            if ('consequence_name' in form_data)    delete form_data['consequence_name'];
-            if ('consequence_subject' in form_data) delete form_data['consequence_subject'];
-            if ('damage_type' in form_data)         delete form_data['damage_type'];
-            if ('damage_value' in form_data)        delete form_data['damage_value'];
-            if ('effect_target' in form_data)       delete form_data['effect_target'];
-            if ('effect_type' in form_data)         delete form_data['effect_type'];
-            if ('effect_when' in form_data)         delete form_data['effect_when'];
-            if ('message_key' in form_data)         delete form_data['message_key'];
-            if ('message_value' in form_data)       delete form_data['message_value'];
+        // Ask each tag widget for its tags, since it takes a moment to copy them to its input. Until then the input has out of
+        // date or plain text.
+        for (const input of form.querySelectorAll('.tag-input'))
+            if (input.name in data && input.__tagify) data[input.name] = input.__tagify.value.map(tag => tag.value);
 
-            // Merge in the updated data
-            foundry.utils.mergeObject(this.item, form_data);
+        // Effects are saved by update_effects()
+        for (const name of EFFECT_FIELDS) delete data[name];
 
-            // Get the index in the list, replace and save
-            const index = ActionHelper.parent_action_index(this?.item?.parent, this.item.id);
-            if (index >= 0) {
-                this.item.parent.system.actions[index] = this.item.toObject(false);
-                return await this.item.parent.update({'system.actions': this.item.parent.system.actions});
-            }
-        }
+        return super._processFormData(event, form, form_data);
+    }
 
-        // Otherwise, do things the usual way
-        else return super._onSubmit(event,
-            { updateData: updateData, preventClose: preventClose, preventRender: preventRender });
+    /**
+     * Save an action that is inside of another item to that item's list of actions
+     *
+     * @inheritDoc
+     * @override
+     */
+    async _processSubmitData(event, form, data, options) {
+        if (!this.is_inside_item) return super._processSubmitData(event, form, data, options);
+
+        const { parent } = this.item;
+        const index = ActionHelper.parent_action_index(parent, this.item.id);
+        if (index < 0) return;
+        foundry.utils.mergeObject(this.item, data);
+        await parent.update({ 'system.actions': parent.system.actions.with(index, this.item.toObject(false)) });
+
+        // Unlike other items, the sheet isn't drawn again on its own. Only do so if needed, since it interrupts typing.
+        if (!event.target || event.target.tagName === 'PROSE-MIRROR') this.render();
     }
 
     /*******************************
@@ -688,135 +450,63 @@ export class ActionSheet extends SagaMachineItemSheet {
     /**
      * Render the list of effects
      *
-     * @param {JQuery} html
+     * @param {HTMLFormElement} form
      */
-    draw_effects(html) {
-        // Don't draw effects if there are no effects
-        if (!this.item.system.action_effects || !this.item.system.action_effects.length) return;
+    draw_effects(form) {
+        for (const effect of this.item.system.action_effects ?? []) {
+            const row = this.add_effect();
+            const values = { effect_type: effect.type, effect_when: effect.when, effect_target: effect.target };
+            if (effect.type === 'damage') Object.assign(values, { damage_value: effect.value, damage_type: effect.damage_type });
+            if (effect.type === 'consequence')
+                Object.assign(values, { consequence_name: effect.name, consequence_subject: effect.subject });
+            if (effect.type === 'message') Object.assign(values, { message_key: effect.key, message_value: effect.value });
+            for (const [name, value] of Object.entries(values)) row.querySelector(`[name=${name}]`).value = value ?? '';
 
-        // Get the prototype effect node and parent node, return if it wasn't found
-        const prototype = html.find('.action-effect.prototype');
-        const parent = html.find('ol.action-list');
-        if (!prototype || !prototype.length || !parent || !parent.length) return;
-
-        // For each effect, clone the prototype and set up the form
-        for (let effect of this.item.system.action_effects) {
-            const clone = prototype.clone();
-            clone.removeClass('prototype');
-            clone.find("[name=effect_type]").val(effect.type);
-            if (effect.type === 'damage')       clone.find("[name=damage_value]").val(effect.value);
-            if (effect.type === 'damage')       clone.find("[name=damage_type]").val(effect.damage_type);
-            if (effect.type === 'consequence')  clone.find("[name=consequence_name]").val(effect.name);
-            if (effect.type === 'consequence')  clone.find("[name=consequence_subject]").val(effect.subject);
-            if (effect.type === 'message')      clone.find("[name=message_key]").val(effect.key);
-            if (effect.type === 'message')      clone.find("[name=message_value]").val(effect.value);
-            clone.find("[name=effect_when]").val(effect.when);
-            clone.find("[name=effect_target]").val(effect.target);
-            this.change_effect_type(clone)
-            parent.append(clone);
-
-            // Set up the data handlers for the form, if this sheet is editable
-            if (!this.isEditable) continue;
-            clone.find('input, select').change(this.update_effects.bind(this));
+            // Only show the parameters of this type of effect
+            for (const box of row.querySelector('.action-props').children)
+                box.classList.toggle('hidden', !box.classList.contains(`action-${effect.type}`));
         }
-    }
-
-    change_effect_type(effect_row) {
-        // Get the effect type and properties boxes
-        const effect_type = effect_row.find('[name=effect_type]').val();
-        const effect_props = effect_row.find('.action-props').children();
-        if (!effect_row.length || !effect_type || !effect_props.length) return;
-
-        // Toggle visibility of boxes, as appropriate for the type
-        for (const box of effect_props)
-            if (box.classList.contains(`action-${effect_type}`)) box.classList.remove('hidden');
-            else box.classList.add('hidden');
     }
 
     /**
      * Add a new effect to the list
+     *
+     * @return {HTMLElement} - Its row
      */
     add_effect() {
-        if (!this.isEditable) return;
-
-        // Get the prototype effect node and parent node, return if it wasn't found
-        const prototype = this.element.find('.action-effect.prototype');
-        const parent = this.element.find('ol.action-list');
-        if (!prototype || !prototype.length || !parent || !parent.length) return;
-
-        const clone = prototype.clone();
-        clone.removeClass('prototype');
-        clone.find('input, select').change(this.update_effects.bind(this));
-        parent.append(clone);
-    }
-
-    /**
-     * Delete an effect from the list
-     *
-     * @param {Event} event
-     */
-    delete_effect(event) {
-        const box = $(event.currentTarget).closest(".action-effect");
-        const effect_list = box.closest('.action-list');
-        box.remove();
-        this.update_effects(event, effect_list);
+        const row = this.form.querySelector('.action-effect.prototype').cloneNode(true);
+        row.classList.remove('prototype');
+        row.addEventListener('change', this.update_effects.bind(this));
+        row.querySelector('.item-delete').addEventListener('click', event => {
+            row.remove();
+            this.update_effects(event);
+        });
+        this.form.querySelector('ol.action-list').append(row);
+        return row;
     }
 
     /**
      * Handle changes to the effects form
      *
      * @param {Event} event
-     * @param {JQuery} effect_list
      */
-    async update_effects(event, effect_list = null) {
-        event.preventDefault();
+    async update_effects(event) {
         event.stopPropagation();
 
-        // Get all effects
-        const effect_nodes = effect_list ? effect_list.find('.action-effect:not(.prototype)') :
-            $(event.currentTarget).closest('ol.action-list').find('.action-effect:not(.prototype)');
-
-        // Iterate over each node and add to the list
         const effects = [];
-        effect_nodes.each((i, node) => {
-            let type = $(node).find("[name=effect_type]").val().trim();
-
-            let damage_value = $(node).find("[name=damage_value]").val().trim();
-            let damage_type = $(node).find("[name=damage_type]").val().trim();
-
-            let consequence_name = $(node).find("[name=consequence_name]").val().trim();
-            let consequence_subject = $(node).find("[name=consequence_subject]").val().trim();
-
-            let message_key = $(node).find("[name=message_key]").val().trim();
-            let message_value = $(node).find("[name=message_value]").val().trim();
-
-            let when = $(node).find("[name=effect_when]").val().trim();
-            let target = $(node).find("[name=effect_target]").val().trim();
-
-            // Create effect, add if valid, add it to the list
-            let dataset = { type: type,  when: when, target: target };
-            if (type === 'damage')
-                dataset = { value: damage_value, damage_type: damage_type, ...dataset };
+        for (const row of this.form.querySelectorAll('.action-effect:not(.prototype)')) {
+            const value = name => row.querySelector(`[name=${name}]`).value.trim();
+            const type = value('effect_type');
+            const dataset = { type, when: value('effect_when'), target: value('effect_target') };
+            if (type === 'damage') Object.assign(dataset, { value: value('damage_value'), damage_type: value('damage_type') });
             else if (type === 'consequence')
-                dataset = { name: consequence_name, subject: consequence_subject || null, ...dataset };
+                Object.assign(dataset, { name: value('consequence_name'), subject: value('consequence_subject') || null });
             else if (type === 'message')
-                dataset = { key: message_key || null, value: message_value, ...dataset };
-            try { effects.push(Effect.to_json(new Effect(dataset))); } catch (e) {}
-        });
-
-        if (this.item.parent instanceof SagaMachineItem) {
-            await this.submit({ updateData: { 'system.action_effects': effects } });
-            await this.render();
+                Object.assign(dataset, { key: value('message_key') || null, value: value('message_value') });
+            try { effects.push(Effect.to_json(new Effect(dataset))); } catch (e) {}     // Leave out any that aren't valid
         }
-        else this.item.update({ 'system.action_effects': effects });
-    }
 
-    /**
-     * Return a JSON string representation of this action's effects - used in templates
-     *
-     * @return {string}
-     */
-    get effects_str() {
-        return  JSON.stringify(this.item.system.action_effects.map(c => Effect.to_json(c)));
+        if (this.is_inside_item) await this.submit({ updateData: { system: { action_effects: effects } } });
+        else await this.item.update({ 'system.action_effects': effects });
     }
 }

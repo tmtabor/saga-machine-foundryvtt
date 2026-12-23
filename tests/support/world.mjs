@@ -449,9 +449,9 @@ export async function edit_fields(page, sheet, uuid, fields) {
  * @param {string} text
  */
 export async function write_text(sheet, target, text) {
-    const editor = sheet.locator('.editor').filter({ has: sheet.page().locator(`[data-edit="${target}"]`) });
+    const editor = sheet.locator(`prose-mirror[name="${target}"], .editor:has([data-edit="${target}"])`);
     await editor.hover();
-    await editor.locator('.editor-edit').click();
+    await editor.locator('button.toggle, .editor-edit').click();
     await editor.locator('.ProseMirror').click();
     await sheet.page().keyboard.type(text);
     await editor.locator('[data-action=save]').click();

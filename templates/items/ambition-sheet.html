@@ -1,6 +1,6 @@
 <form class="{{cssClass}} ambition-sheet" autocomplete="off">
     <header class="item-top">
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" />
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" />
 
         <div class="grid grid-4col item-box">
             <label class="item-label">Ambition</label>
@@ -17,12 +17,12 @@
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <span data-tab="basics">Description</span>
+        <span data-action="tab" data-group="primary" data-tab="basics">Description</span>
     </nav>
 
     <section class="sheet-body">
         <div class="tab description" data-group="primary" data-tab="basics">
-            {{editor data.system.description target="system.description" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.description"}}
         </div>
     </section>
 </form>

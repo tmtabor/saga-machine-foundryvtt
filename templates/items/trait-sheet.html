@@ -1,6 +1,6 @@
 <form class="{{cssClass}} trait-sheet" autocomplete="off">
     <header class="item-top">
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" />
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" />
 
         <div class="grid grid-6col item-box">
             <label class="item-label">Name</label>
@@ -21,10 +21,10 @@
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <a class="item" data-tab="basics">Basics</a>
-        <a class="item" data-tab="actions">Actions</a>
-        <a class="item" data-tab="effects">Effects</a>
-        <a class="item" data-tab="description">Description</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="basics">Basics</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="actions">Actions</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="effects">Effects</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="description">Description</a>
     </nav>
 
     {{!-- Sheet Body --}}
@@ -82,7 +82,7 @@
                 </li>
 
             {{#each data.effects as |effect|}}
-                <li class="item effect flexrow" data-id="{{effect.id}}" data-name="{{ effect.name }}">
+                <li class="item effect flexrow" data-id="{{effect._id}}" data-name="{{ effect.name }}">
                     <h4 class="item-name effect-name flexrow">{{effect.name}}</h4>
                     <div class="effect-duration">{{effect.duration.label}}</div>
                     <div class="item-controls effect-controls">
@@ -97,7 +97,7 @@
         </div>
 
         <div class="tab description" data-group="primary" data-tab="description">
-            {{editor data.system.description target="system.description" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.description"}}
         </div>
     </section>
 </form>

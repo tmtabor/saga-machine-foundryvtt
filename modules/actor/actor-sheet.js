@@ -565,7 +565,7 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 						tn: action.system.tn,
 						modifiers: action.system.modifiers,
 						properties: action.system.properties,
-						effects: action.sheet.effects_str
+						effects: action.effects_str
 					})
 				});
 
@@ -1022,7 +1022,7 @@ export class CharacterSheet extends SagaMachineActorSheet {
 						tn: action.system.tn,
 						modifiers: action.system.modifiers,
 						properties: action.system.properties,
-						effects: action.sheet.effects_str
+						effects: action.effects_str
 					};
 					this.attach_uuid(dataset);
 					return await test_dialog(dataset);

@@ -7,6 +7,11 @@ import { start_foundry } from '../support/server.mjs';
 import { chat_cards, choose_from_menu, create_actor, open_sheet, open_sidebar, open_tab, settle, test_cards,
     window_titled } from '../support/world.mjs';
 
+/** What our sheets of both actors and items override */
+const SHEET_OVERRIDES = ['title', 'form', '_initializeApplicationOptions', '_configureRenderParts', '_canRender',
+    '_prepareContext', '_renderHTML', '_attachPartListeners', '_toggleDisabled', '_onChangeForm', '_processFormData',
+    '_preClose', 'static DEFAULT_OPTIONS'];
+
 /**
  * Every class we extend: where Foundry keeps it, where our version is registered, and what our version overrides
  *
@@ -41,10 +46,9 @@ const CLASSES = {
         ours: 'CONFIG.Actor.sheetClasses',
         overrides: ['id', 'template', 'getData', 'activateListeners', '_onDragStart', 'static defaultOptions']
     },
-    'foundry.appv1.sheets.ItemSheet': {
+    'foundry.applications.sheets.ItemSheetV2': {
         ours: 'CONFIG.Item.sheetClasses',
-        overrides: ['id', 'template', 'getData', 'activateListeners', '_getSubmitData', '_onSubmit', 'close',
-            'static defaultOptions']
+        overrides: [...SHEET_OVERRIDES, '_onDropActiveEffect', '_processSubmitData']
     }
 };
 
@@ -52,9 +56,12 @@ const CLASSES = {
 const FUNCTIONS = [
     'foundry.applications.api.DialogV2',
     'foundry.applications.api.DialogV2.prototype.render',
+    'foundry.applications.api.HandlebarsApplicationMixin',
+    'foundry.applications.elements.HTMLProseMirrorElement.create',
     'foundry.applications.handlebars.getTemplate',
     'foundry.applications.handlebars.renderTemplate',
     'foundry.applications.ux.ContextMenu.create',
+    'foundry.applications.ux.TextEditor.implementation.enrichHTML',
     'foundry.dice.terms.Die',
     'foundry.dice.terms.Die.prototype.mapRandomFace',
     'foundry.documents.collections.Actors.registerSheet',
@@ -72,7 +79,10 @@ const FUNCTIONS = [
     'foundry.documents.Combat.prototype.rollAll',
     'foundry.documents.Combat.prototype.setupTurns',
     'foundry.utils.deepClone',
+    'foundry.utils.escapeHTML',
+    'foundry.utils.expandObject',
     'foundry.utils.getProperty',
+    'foundry.utils.getRoute',
     'foundry.utils.mergeObject',
     'foundry.utils.randomID',
     'foundry.utils.setProperty',
@@ -94,18 +104,21 @@ for (const [parent, { ours, overrides }] of Object.entries(CLASSES))
             // Sheets are registered by document type, and share a base class that is ours too
             const registered = find(ours);
             const classes = new Set();
+            let base = theirs;
             for (let c of typeof registered === 'function' ? [registered] :
                 Object.values(registered).flatMap(Object.values).filter(s => s.default).map(s => s.cls))
                 for (; c !== theirs; c = Object.getPrototypeOf(c)) {
                     if (!c?.prototype) return { not_extended: ours };
-                    classes.add(c);
+                    // Foundry's own class for templates is between our sheets and its sheets
+                    if (c.name === 'HandlebarsApplication') base = c;
+                    else classes.add(c);
                 }
 
             const built_in = new Set(['constructor', 'length', 'name', 'prototype', '_schema']);
             const names = object => Reflect.ownKeys(object).filter(n => typeof n === 'string' && !built_in.has(n));
             const own = [...new Set([...classes].flatMap(c =>
                 [...names(c.prototype), ...names(c).map(n => `static ${n}`)]))];
-            const in_parent = own.filter(n => n.startsWith('static ') ? n.slice(7) in theirs : n in theirs.prototype);
+            const in_parent = own.filter(n => n.startsWith('static ') ? n.slice(7) in base : n in base.prototype);
             return { classes: classes.size, own, in_parent };
         }, { parent, ours });
 

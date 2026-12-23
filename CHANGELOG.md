@@ -4,6 +4,14 @@ Notable changes to Saga Machine Unified for players, GMs and developers, newest 
 
 Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/tmtabor/sos2e-foundryvtt), which includes this system. Some numbers were therefore only released there.
 
+## 0.9.0 (unreleased)
+
+### Added
+- Links and inline rolls work in the descriptions of items.
+
+### Changed
+- The windows of items use Foundry's newer kind of window, which has a new title bar. Its menu has options that used to be buttons, such as Sheet. Foundry v16 will stop supporting the older kind.
+
 ## 0.8.0 (unreleased)
 
 **Requires Foundry v14.** Foundry v13 and earlier are no longer supported.

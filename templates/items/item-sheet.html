@@ -1,6 +1,6 @@
 <form class="{{cssClass}} item-sheet" autocomplete="off">
     <header class="item-top">
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" />
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" />
 
         <div class="item-topright">
             <div class="grid grid-6col item-box">
@@ -33,9 +33,9 @@
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <a class="item" data-tab="basics">Basics</a>
-        <a class="item" data-tab="actions">Actions</a>
-        <a class="item" data-tab="description">Description</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="basics">Basics</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="actions">Actions</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="description">Description</a>
     </nav>
 
     {{!-- Sheet Body --}}
@@ -85,7 +85,7 @@
         </div>
 
         <div class="tab description" data-group="primary" data-tab="description">
-            {{editor data.system.description target="system.description" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.description"}}
         </div>
     </section>
 </form>

@@ -1,4 +1,5 @@
 @import "./framework.css";
+@import "./windows.css";
 @import "./tagify.css";
 
 /*
@@ -1307,6 +1308,7 @@ div.app.dialog img.item-img {
 .saga-machine.sheet.item > .window-content {
     padding: 0;
     overflow: hidden;
+    position: relative;
 }
 
 .saga-machine.sheet.item > .window-content > form {
@@ -1321,7 +1323,7 @@ div.app.dialog img.item-img {
     margin-right: 0;
     position: absolute;
     left: 10px;
-    top: 34px;
+    top: 4px;
     z-index: 1;
     background-color: rgba(0, 0, 0, 0.05);
 }

@@ -160,9 +160,9 @@ test.describe('action: tags', () => {
                 await settle(gm);
                 // Done by code, since the widget is ready before anyone could click
                 await sheet.evaluate(async element => {
-                    const app = ui.windows[element.dataset.appid];
-                    await app._render(true);
-                    const skill = app.element[0].querySelector('[name="system.skill"]');
+                    const app = foundry.applications.instances.get(element.id);
+                    await app.render({ force: true });
+                    const skill = app.element.querySelector('[name="system.skill"]');
                     skill.value = 'Melee';
                     skill.dispatchEvent(new Event('change', { bubbles: true }));
                 });
@@ -327,3 +327,59 @@ for (const type of ['origin', 'path'])
         await expect.poll(() => get(gm, uuid, 'system.skills', true)).toBe('Tactics 1');
         await expect(found).toHaveCount(0);
     });
+
+test('a change by someone else does not interrupt writing, and is kept', async ({ gm }) => {
+    const [uuid] = await create_items(gm, null, { name: 'Tough', type: 'trait', system: { cost: 2 } });
+    const sheet = await open_sheet(gm, uuid);
+    await open_tab(sheet, 'Description');
+    const editor = sheet.locator('prose-mirror');
+    await editor.hover();
+    await editor.locator('button.toggle').click();
+    await editor.locator('.ProseMirror').click();
+    await gm.keyboard.type('Hard to');
+    await gm.evaluate(uuid => fromUuidSync(uuid).update({ 'system.cost': 7 }), uuid);
+    await settle(gm);
+    await gm.keyboard.type(' hurt');
+    await editor.locator('[data-action=save]').click();
+    await expect.poll(() => get(gm, uuid, 'system.description', true)).toContain('Hard to hurt');
+    await expect(sheet.locator('[name="system.cost"]')).toHaveValue('7');
+    expect(await get(gm, uuid, 'system.cost', true)).toBe(7);
+});
+
+test('closing the sheet saves what is still being written', async ({ gm }) => {
+    const [uuid] = await create_items(gm, null, { name: 'Tough', type: 'trait' });
+    const sheet = await open_sheet(gm, uuid);
+    await open_tab(sheet, 'Description');
+    const editor = sheet.locator('prose-mirror');
+    await editor.hover();
+    await editor.locator('button.toggle').click();
+    await editor.locator('.ProseMirror').click();
+    await gm.keyboard.type('Hard to hurt');
+    await gm.evaluate(uuid => { fromUuidSync(uuid).sheet.close(); }, uuid);
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => get(gm, uuid, 'system.description', true)).toContain('Hard to hurt');
+});
+
+test('links in a description can be clicked', async ({ gm }) => {
+    const [melee] = await create_items(gm, null, { name: 'Melee', type: 'skill' });
+    const [uuid] = await create_items(gm, null, { name: 'Tough', type: 'trait',
+        system: { description: `<p>Requires @UUID[${melee}]{fighting}</p>` } });
+    const sheet = await open_sheet(gm, uuid);
+    await open_tab(sheet, 'Description');
+    await sheet.locator('.content-link').getByText('fighting').click();
+    await expect(window_titled(gm, 'Melee')).toBeVisible();
+});
+
+test('someone who may only look at an item cannot change it', async ({ gm, player }) => {
+    const [uuid] = await create_items(gm, null, { name: 'Tough', type: 'trait', ownership: { default: 2 } });
+    const sheet = await open_sheet(player, uuid);
+    await expect(sheet.locator('[name=name]')).toBeDisabled();
+    await open_tab(sheet, 'Description');
+    await sheet.locator('prose-mirror').hover();
+    await expect(sheet.locator('prose-mirror button.toggle')).toBeHidden();
+    await sheet.locator('.profile-img').click();
+    await settle(player);
+    await expect(player.locator('.file-picker')).toHaveCount(0);
+    await player.evaluate(uuid => fromUuidSync(uuid).sheet.close(), uuid);
+    await expect(sheet).toHaveCount(0);
+});

@@ -46,8 +46,8 @@ test('every document and sheet opens', async ({ old }) => {
     for (const id of await gm.evaluate(() => game.actors.getName('Alice').items.map(i => i.id))) {
         const sheet = await gm.evaluateHandle(async id => {
             const { sheet } = game.actors.getName('Alice').items.get(id);
-            await sheet._render(true);
-            return sheet.element[0];
+            await sheet.render({ force: true });
+            return sheet.element;
         }, id);
         await expect(gm.locator(`#${await sheet.evaluate(e => CSS.escape(e.id))} [name=name]`)).not.toHaveValue('');
     }

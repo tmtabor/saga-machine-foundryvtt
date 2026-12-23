@@ -6,6 +6,13 @@ import { Effect } from "../game/damage.js";
  */
 export class SagaMachineItem extends Item {
     /**
+     * This action's effects as JSON, for the templates
+     *
+     * @return {string}
+     */
+    get effects_str() { return JSON.stringify(this.system.action_effects.map(effect => Effect.to_json(effect))); }
+
+    /**
      * Point images from the compendiums at the running system, however the item is loaded: opened, copied or dragged
      *
      * @inheritdoc

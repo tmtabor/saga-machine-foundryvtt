@@ -1,6 +1,6 @@
 <form class="{{cssClass}} action-sheet" autocomplete="off">
     <header class="item-top">
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" height="100" width="100"/>
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" height="100" width="100"/>
 
         <div class="item-topright">
             <div class="grid grid-5col item-box">
@@ -24,8 +24,8 @@
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <a class="item" data-tab="basics">Basics</a>
-        <a class="item" data-tab="description">Description</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="basics">Basics</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="description">Description</a>
     </nav>
 
     {{!-- Sheet Body --}}
@@ -37,11 +37,11 @@
                 <div class="grid grid-6col dialog-box">
                     <label>Stat</label>
                     <select class="grid-start-2 grid-span-2 dialog-select stat" name="system.stat">
-                        {{ selectOptions data.system.STAT_OPTIONS selected=data.system.stat }}
+                        {{ selectOptions STAT_OPTIONS selected=data.system.stat }}
                     </select>
                     <label>or Score</label>
                     <select class="grid-start-5 grid-span-2 dialog-select score" name="system.stat">
-                        {{ selectOptions data.system.SCORE_OPTIONS selected=data.system.stat }}
+                        {{ selectOptions SCORE_OPTIONS selected=data.system.stat }}
                     </select>
                 </div>
 
@@ -152,7 +152,7 @@
         </div>
 
         <div class="tab description" data-group="primary" data-tab="description">
-            {{editor data.system.description target="system.description" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.description"}}
         </div>
     </section>
 </form>
