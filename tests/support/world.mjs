@@ -145,6 +145,82 @@ export function conditions(page, uuid) {
     }, uuid);
 }
 
+/**
+ * A trait with an active effect that modifies the actor who has it
+ *
+ * @param {string} name
+ * @param {Object.<string, string>} modifiers - Such as { 'scores.move': 'name=Fleet&modifier=1*@rank' }
+ * @param {object} [system]
+ * @return {object}
+ */
+export function trait(name, modifiers = {}, system = {}) {
+    const changes = Object.entries(modifiers).map(([key, value]) =>
+        ({ key: `system.modifiers.${key}`, value, type: 'add', phase: 'initial' }));
+    return {
+        name, type: 'trait', system: { ranked: true, rank: 1, ...system },
+        effects: changes.length ? [{ name, transfer: true, system: { changes } }] : []
+    };
+}
+
+/**
+ * Create a scene with a token for each actor, side by side, and wait until every page has drawn it
+ *
+ * Needs a test that has test.use({ canvas: true })
+ *
+ * @param {Page[]} pages - The GM's page first
+ * @param {string[]} actors - The UUID of each
+ * @param {object} [token] - Extra data for the tokens, such as actorLink
+ * @return {Promise<string[]>} - The UUID of each token
+ */
+export async function create_scene(pages, actors, token = {}) {
+    const { scene, tokens } = await pages[0].evaluate(async ({ actors, token }) => {
+        const tokens = [];
+        for (const [i, uuid] of actors.entries()) {
+            const actor = fromUuidSync(uuid);
+            tokens.push((await actor.getTokenDocument({ x: 200 + i * 200, y: 200, ...token })).toObject());
+        }
+        // Created with its tokens, since adding them while the scene is being drawn causes errors in Foundry
+        const scene = await Scene.create({ name: 'Arena', width: 1000, height: 600, padding: 0, active: true, tokens });
+        return { scene: scene.id, tokens: scene.tokens.contents.sort((a, b) => a.x - b.x).map(t => t.uuid) };
+    }, { actors, token });
+    for (const page of pages)
+        await page.waitForFunction(scene => canvas.ready && canvas.scene?.id === scene, scene);
+    await settle(...pages);
+    return tokens;
+}
+
+/**
+ * Where a token is on the page
+ *
+ * @param {Page} page
+ * @param {string} uuid - The token's UUID
+ * @return {Promise<{x: number, y: number}>}
+ */
+export function token_position(page, uuid) {
+    return page.evaluate(uuid => {
+        const { x, y } = canvas.clientCoordinatesFromCanvas(fromUuidSync(uuid).object.center);
+        return { x, y };
+    }, uuid);
+}
+
+/**
+ * Open the token's menu of statuses by right-clicking on it
+ *
+ * @param {Page} page
+ * @param {string} uuid - The token's UUID
+ * @return {Promise<Locator>} - The menu
+ */
+export async function open_status_menu(page, uuid) {
+    const { x, y } = await token_position(page, uuid);
+    await page.mouse.move(x, y);
+    await page.waitForFunction(uuid => fromUuidSync(uuid).object.hover, uuid);
+    await page.mouse.click(x, y, { button: 'right' });
+    await page.locator('#token-hud [data-action="togglePalette"][data-palette="effects"]').click();
+    const menu = page.locator('#token-hud .status-effects');
+    await expect(menu).toBeVisible();
+    return menu;
+}
+
 /***********
  * WAITING *
  ***********/
