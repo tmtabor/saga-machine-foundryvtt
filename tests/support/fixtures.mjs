@@ -1,6 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import fs from 'node:fs';
 import { start_foundry } from './server.mjs';
+import { track_activity } from './world.mjs';
 
 export { expect };
 
@@ -116,6 +117,7 @@ export async function ready(page) {
     await page.waitForFunction(() => globalThis.game?.ready, null, { timeout: 30_000 });
     await page.evaluate(() => ui.sidebar.expand());
     await expect(page.locator('#sidebar-content')).toHaveClass(/expanded/);
+    await track_activity(page);
 }
 
 /**
