@@ -156,7 +156,7 @@ export async function add_edit_test(options) {
     options.push({
         label: 'Edit Results',
         icon: '<i class="fa fa-edit"></i>',
-        visible: html => game.user.isGM,
+        visible: html => game.user.isGM && !!$(html).find('.test-json').length,
         onClick: (event, html) => {
             const $html = $(html);
             const message_id = $html.data('messageId');
