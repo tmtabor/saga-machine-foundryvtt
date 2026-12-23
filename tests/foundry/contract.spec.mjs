@@ -89,8 +89,8 @@ const FUNCTIONS = [
     'foundry.utils.mergeObject',
     'foundry.utils.randomID',
     'foundry.utils.setProperty',
-    'ActiveEffect', 'Actor', 'ChatMessage', 'Combat', 'Combatant', 'Item', 'Macro', 'Roll', 'Dialog',
-    'Hooks.on', 'Hooks.once', 'fromUuid', 'fromUuidSync', 'jQuery',
+    'ActiveEffect', 'Actor', 'ChatMessage', 'Combat', 'Combatant', 'Item', 'Macro', 'Roll',
+    'Hooks.on', 'Hooks.once', 'fromUuid', 'fromUuidSync',
     'Handlebars.registerHelper', 'Handlebars.registerPartial', 'Handlebars.escapeExpression',
     'String.prototype.capitalize', 'String.prototype.slugify',
     'game.settings.get', 'game.settings.register', 'ui.notifications.warn'

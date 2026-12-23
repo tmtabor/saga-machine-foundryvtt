@@ -43,10 +43,6 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         // Define custom UI classes
         CONFIG.ui.combat = SagaMachineCombatTracker;
 
-        // Unregister the core sheets
-        foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
-        foundry.documents.collections.Items.unregisterSheet("core", foundry.appv1.sheets.ItemSheet);
-
         // Register Saga Machine sheet classes
         foundry.documents.collections.Actors.registerSheet("saga-machine", CharacterSheet, { types: ["character"], makeDefault: true });
         foundry.documents.collections.Actors.registerSheet("saga-machine", StashSheet, { types: ["stash"], makeDefault: true });

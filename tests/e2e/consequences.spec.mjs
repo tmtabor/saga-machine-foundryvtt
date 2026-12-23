@@ -73,6 +73,27 @@ test.describe('on the canvas', () => {
             await expect_conditions(gm, alice, [`${name} (left arm) 4`], [name]);
         });
 
+    test('the subject can be entered with only the keyboard, or left out', async ({ gm }) => {
+        const { alice, toggle } = await with_token(gm);
+        const dialog = window_titled(gm, 'Specify Subject of Fear');
+        await toggle('fear');
+        await expect(dialog.locator('[name=subject]')).toBeFocused();
+        await gm.keyboard.type('Heights');
+        await gm.keyboard.press('Enter');
+        await expect(dialog).toHaveCount(0);
+        await expect_conditions(gm, alice, ['Fear (Heights) 1'], ['Fear']);
+
+        await toggle('fear');
+        await expect_conditions(gm, alice, [], []);
+        await toggle('fear');
+        await expect(dialog.locator('[name=subject]')).toBeFocused();
+        await gm.keyboard.type('Spiders');
+        await gm.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await settle(gm);
+        await expect_conditions(gm, alice, ['Fear 1'], ['Fear']);
+    });
+
     test('a new Desire replaces the old one', async ({ gm }) => {
         const { alice, toggle } = await with_token(gm);
         // Two at once can only happen by adding the item directly, as dropping it on the sheet does

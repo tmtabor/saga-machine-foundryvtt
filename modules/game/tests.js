@@ -4,6 +4,7 @@ import { ModifierSet } from "./modifiers.js";
 import { Effect } from "./damage.js";
 import { ActionHelper } from "../item/item.js";
 import { CharacterHelper } from "../actor/actor.js";
+import { open_dialog } from "../system/dialog.js";
 
 /**
  * Register Handlebars helpers for test dialog
@@ -662,15 +663,15 @@ export async function test_dialog(dataset, callback=null) {
         `${saga_machine_path()}/templates/apps/test-dialog.html`,
         {skills: actor.items.filter(i => i.type === 'skill').sort((a, b) => a.name > b.name ? 1 : -1), STAT_OPTIONS: STAT_OPTIONS, SCORE_OPTIONS: score_options, ...dataset});
 
-    new Dialog({
+    await open_dialog({
         title: "Make Test",
         content: dialog_content,
-        render: html => {
+        label: "Make Test",
+        render: form => {
+            const { stat, score, skill, tn, modifiers, properties } = form.elements;
+
             // Initialize the modifiers (tag) widget
-            const modifiers = actor.modifiers(dataset);     // Get the list of modifiers from consequences
-            const modifier_input = html.find('input[name=modifiers]');   // Get the modifiers input DOM element
-            if (!modifier_input) return;
-            const modifier_tagify = new Tagify(modifier_input[0], {
+            const modifier_tagify = new Tagify(modifiers, {
                 duplicates: true,
                 transformTag: tag_data => {
                     tag_data.style = ModifierSet.color(tag_data.value);
@@ -679,12 +680,10 @@ export async function test_dialog(dataset, callback=null) {
                 }
             });
             const initial_tags = foundry.utils.deepClone(modifier_tagify.value);
-            const generated_tags = modifiers.map(m => m.tag());
-            modifier_tagify.addTags(generated_tags); // Add modifiers from consequences
+            modifier_tagify.addTags(actor.modifiers(dataset).map(m => m.tag())); // Add modifiers from consequences
 
             // Tagify the properties
-            const property_input = html.find('input[name=properties]');   // Get the properties input DOM element
-            const property_tagify = new Tagify(property_input[0], {
+            new Tagify(properties, {
                 duplicates: true,
                 transformTag: tag_data => {
                     tag_data.style = ModifierSet.GRAY;
@@ -692,71 +691,55 @@ export async function test_dialog(dataset, callback=null) {
             });
 
             // Redo modifiers when the stat, score, TN or properties is changed
-            const inputs = html.find('select[name=stat], select[name=score], select[name=skill], input[name=tn], input[name=properties]');
-            inputs.on('change', event => {
+            const redo_modifiers = () => {
                 // Get the new test parameters
                 const modified_dataset = JSON.parse(JSON.stringify(dataset)); // Clone the dataset because deepCopy isn't working
-                modified_dataset.stat = html.find('select[name=stat]').val();
-                modified_dataset.score = html.find('select[name=score]').val();
-                modified_dataset.skill = html.find('select[name=skill]').val();
-                modified_dataset.tn = html.find('input[name=tn]').val();
+                for (const field of [stat, score, skill, tn]) modified_dataset[field.name] = field.value;
 
                 // Parse Tagify JSON and put it in the expected format
-                const prop_json = html.find('input[name=properties]').val() || "[]";
-                modified_dataset.properties = JSON.parse(prop_json).map(p => p.value).join(',');
+                modified_dataset.properties = JSON.parse(properties.value || "[]").map(p => p.value).join(',');
 
                 // Get the new modifiers and set the tag widget
-                const new_modifiers = actor.modifiers(modified_dataset);
                 modifier_tagify.removeAllTags();
                 modifier_tagify.addTags(initial_tags);
-                modifier_tagify.addTags(new_modifiers.map(m => m.tag()));
+                modifier_tagify.addTags(actor.modifiers(modified_dataset).map(m => m.tag()));
+            };
+            for (const field of [stat, score, skill, tn, properties]) field.addEventListener('change', redo_modifiers);
+        },
+        submit: async form => {
+            // Wait for the modifier widget to add what was typed, which it does shortly after losing focus
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            // Gather form data
+            const { stat, score, skill, tn, modifiers, effects } = form.elements;
+            const { boons, banes, modifier, tags, stress_boons } = ModifierSet.total_modifiers(
+                ModifierSet.list_from_string(modifiers.value)
+            );
+
+            // Create and evaluate the test
+            const test = new Test({
+                actor: actor,
+                stat: stat.value || score.value,
+                skill: skill.value || null,
+                boons: boons || 0,
+                banes: banes || 0,
+                modifier: modifier || 0,
+                stress_boons: stress_boons || 0,
+                tags: tags,
+                tn: tn.value || null,
+                effects: effects.value || null
             });
-        },
-        buttons: {
-            roll: {
-                label: "Make Test",
-                callback: async (html) => {
-                    html.find('select[name=stat] > option:selected').trigger('focus');
-                    setTimeout(async () => { // Wait for unfocus event on modifier widget
-                        // Gather form data
-                        let stat = html.find('select[name=stat] > option:selected').val();
-                        let score = html.find('select[name=score] > option:selected').val();
-                        let skill = html.find('select[name=skill] > option:selected').val();
-                        const { boons, banes, modifier, tags, stress_boons } = ModifierSet.total_modifiers(
-                            ModifierSet.list_from_string(html.find('input[name=modifiers]').val())
-                        );
-                        const tn = html.find('input[name=tn]').val();
-                        const effects = html.find('input[name=effects]').val();
+            await test.evaluate();
 
-                        // Create and evaluate the test
-                        const test = new Test({
-                            actor: actor,
-                            stat: stat || score,
-                            skill: skill || null,
-                            boons: boons || 0,
-                            banes: banes || 0,
-                            modifier: modifier || 0,
-                            stress_boons: stress_boons || 0,
-                            tags: tags,
-                            tn: tn || null,
-                            effects: effects || null
-                        });
-                        await test.evaluate();
+            // Apply any immediate test effects
+            await test.apply_effects(dataset);
 
-                        // Apply any immediate test effects
-                        await test.apply_effects(dataset);
+            // Send the message to chat
+            const whisper = !!dataset['whisper'];
+            await test.to_chat({whisper: whisper});
 
-                        // Send the message to chat
-                        const whisper = !!dataset['whisper'];
-                        await test.to_chat({whisper: whisper});
-
-                        // Make the callback, if provided
-                        if (callback) await callback(test);
-                    }, 200);
-                },
-                icon: `<i class="fas fa-check"></i>`
-            }
-        },
-        default: "roll"
-    }).render({ force: true, width: 450 });
+            // Make the callback, if provided
+            if (callback) await callback(test);
+        }
+    });
 }

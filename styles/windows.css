@@ -205,6 +205,68 @@
   outline: none;
 }
 
+:where(.application.saga-machine .window-content) input[type=radio] {
+  position: relative;
+  top: 2px;
+  width: auto;
+  height: auto;
+  margin: 0 0 0 5px;
+  appearance: auto;
+}
+
+:where(.application.saga-machine .window-content) input[type=radio]::before,
+:where(.application.saga-machine .window-content) input[type=radio]::after {
+  content: none;
+}
+
+/* Dialogs, which are more compact than those of Foundry */
+
+:where(.application.saga-machine.dialog) .window-content {
+  padding: 8px;
+}
+
+:where(.application.saga-machine.dialog) :is(.dialog-form, .dialog-content, .form-footer) {
+  display: block;
+}
+
+:where(.application.saga-machine.dialog) fieldset {
+  display: block;
+  padding: 0.35em 0.75em 0.625em;
+  border-color: #f0f0e0;
+  border-radius: 0;
+}
+
+:where(.application.saga-machine.dialog) legend {
+  font-size: inherit;
+  font-weight: normal;
+}
+
+:where(.application.saga-machine.dialog) .form-group {
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 3px 0;
+}
+
+:where(.application.saga-machine.dialog) .form-group > label {
+  flex: 2;
+  font-weight: normal;
+  line-height: 26px;
+}
+
+:where(.application.saga-machine.dialog) .form-group > input:not([type=checkbox]) {
+  flex: 3;
+}
+
+:where(.application.saga-machine.dialog) .form-footer i {
+  margin-right: 3px;
+}
+
+/* The focused field stands out more than in a sheet, so that it's clear where typing will go */
+
+.saga-machine.dialog input:is([type=text], [type=number]):focus {
+  box-shadow: 0 0 5px #ff0000;
+}
+
 /* Tabs */
 
 :where(.application.saga-machine .window-content) .tabs {

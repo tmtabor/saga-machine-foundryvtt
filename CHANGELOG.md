@@ -10,7 +10,10 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 - Links and inline rolls work in the descriptions of items and the notes of actors.
 
 ### Changed
-- The sheets of actors and items use Foundry's newer kind of window, which has a new title bar. Its menu has options that used to be buttons, such as Sheet and Prototype Token. Foundry v16 will stop supporting the older kind.
+- The sheets of actors and items, and every dialog, use Foundry's newer kind of window, which has a new title bar. Its menu has options that used to be buttons, such as Sheet and Prototype Token. Foundry v16 will stop supporting the older kind.
+
+### Fixed
+- Removing all of a card's effects with Edit Results now removes them.
 
 ## 0.8.0 (unreleased)
 

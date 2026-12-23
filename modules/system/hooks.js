@@ -206,8 +206,8 @@ export async function hotbar_drop(bar, data, slot) {
  * @return {Promise<void>}
  */
 export async function render_chat_message(message, html, data) {
-    // Attach test data to the chat card (wrap HTMLElement as jQuery)
-    await attach_test_data($(html));
+    // Attach test data to the chat card
+    await attach_test_data(html);
 }
 
 /**
@@ -225,7 +225,7 @@ export async function drop_actor_sheet_data(actor, sheet, data) {
 /**
  * Run when a chat card is right-clicked: Hooks.on('getChatMessageContextOptions')
  *
- * @param {jQuery} html
+ * @param {HTMLElement} html
  * @param {ContextMenuEntry[]} options
  * @return {Promise<void>}
  */

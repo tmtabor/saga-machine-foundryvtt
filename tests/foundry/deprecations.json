@@ -1,11 +1,5 @@
 [
   {
-    "warning": "The V1 Application framework is deprecated",
-    "removed_in": 16,
-    "source": "browser",
-    "used_by": "Every actor and item sheet, and every use of Dialog"
-  },
-  {
     "warning": "System template.json is deprecated",
     "removed_in": 16,
     "source": "package",

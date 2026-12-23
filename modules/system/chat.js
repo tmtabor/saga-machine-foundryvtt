@@ -2,32 +2,39 @@ import { Test } from "../game/tests.js";
 import { Effect } from "../game/damage.js";
 import { ActionHelper } from "../item/item.js";
 import { system_setting } from "./utils.js";
+import { open_dialog } from "./dialog.js";
+
+/**
+ * Read the damage of every hit on a chat card
+ *
+ * @param {HTMLElement} html
+ * @return {{damage: number, damageType: string, critical: boolean, pierce: number}[]}
+ */
+function damage_hits(html) {
+    // Only the first hit can be a critical hit
+    const critical = !!html.querySelector('.critical');
+    return [...html.querySelectorAll('.damage')].map((element, i) => ({
+        damage: Number(element.textContent),
+        damageType: element.parentElement.querySelector('.damage-type')?.textContent ?? '',
+        critical: critical && i === 0,
+        pierce: Number(element.dataset.pierce) || 0
+    }));
+}
 
 /**
  * Attach test data to the chat card
  *
- * @param {jQuery} html
+ * @param {HTMLElement} html
  * @return {Promise<void>}
  */
 export async function attach_test_data(html) {
-    if (!html.find('.damage').length) return;  // Do nothing if no damage to attach
+    if (!html.querySelector('.damage')) return;  // Do nothing if no damage to attach
 
-    // Is the first hit a critical hit?
-    let critical = !!html.find('.critical').length;
-
-    // Gather data for all hits
-    const hits = [];
-    html.find('.damage').each((i, e) => {
-        const damage = Number($(e).text());
-        const damage_type = $(e).parent().find('.damage-type').text();
-        const pierce_armor = Number($(e).data('pierce')) || 0;
-        hits.push({damage: damage, damageType: damage_type, critical: critical, pierce: pierce_armor});
-        critical = false; // Subsequent hits aren't critical
-    });
+    const hits = damage_hits(html);
 
     // Attach drag listener
-    html[0].setAttribute("draggable", true);	// Add draggable and dragstart listener
-    html[0].addEventListener("dragstart", ev => {
+    html.setAttribute("draggable", true);	// Add draggable and dragstart listener
+    html.addEventListener("dragstart", ev => {
         ev.currentTarget.dataset['hits'] = JSON.stringify(hits);
         ev.dataTransfer.setData("text/plain", JSON.stringify({hits: hits}));
     }, false);
@@ -68,11 +75,10 @@ export async function add_push_luck(options) {
     options.push({
         label: 'Push Your Luck',
         icon: '<i class="fas fa-dice"></i>',
-        visible: html => !!$(html).find('.test-json').length,
+        visible: html => !!html.querySelector('.test-json'),
         onClick: async (event, html) => {
-            const $html = $(html);
             // Recreate test object from json
-            const test = Test.from_json(JSON.parse($html.find('.test-json').val()));
+            const test = Test.from_json(JSON.parse(html.querySelector('.test-json').value));
 
             // Check for ownership
             if (!test?.actor?.isOwner)
@@ -96,7 +102,7 @@ export async function add_push_luck(options) {
             await test.apply_effects();
 
             // Display the new chat card
-            await test.to_chat({ whisper: $html.hasClass('whisper'), rolls: [test.results] });
+            await test.to_chat({ whisper: html.classList.contains('whisper'), rolls: [test.results] });
         }
     });
 }
@@ -111,9 +117,8 @@ export async function add_apply_damage(options) {
     options.push({
         label: 'Apply Damage',
         icon: '<i class="fas fa-user-minus"></i>',
-        visible: html => !!$(html).find('.damage').length,
+        visible: html => !!html.querySelector('.damage'),
         onClick: (event, html) => {
-            const $html = $(html);
             // Get all selected tokens. There is no token layer if the user has disabled the canvas.
             let tokens = game?.canvas?.tokens?.controlled ?? [];
 
@@ -128,18 +133,8 @@ export async function add_apply_damage(options) {
             for (let token of valid_tokens) {
                 let actor = token?.document?.actor || token;
                 if (actor && actor.isOwner && can_take_damage(actor)) {
-                    // Is the first hit a critical hit?
-                    let critical = !!$html.find('.critical').length;
-
-                    // Apply each damage
-                    $html.find('.damage').each((i, e) => {
-                        const damage = Number($(e).text());
-                        const damage_type = $(e).parent().find('.damage-type').text();
-                        const pierce_armor = Number($(e).data('pierce')) || 0;
-
-                        actor.apply_damage(damage, damage_type, critical, pierce_armor);
-                        critical = false; // Subsequent hits aren't critical
-                    });
+                    for (const { damage, damageType, critical, pierce } of damage_hits(html))
+                        actor.apply_damage(damage, damageType, critical, pierce);
                 }
             }
         }
@@ -156,17 +151,16 @@ export async function add_edit_test(options) {
     options.push({
         label: 'Edit Results',
         icon: '<i class="fa fa-edit"></i>',
-        visible: html => game.user.isGM && !!$(html).find('.test-json').length,
+        visible: html => game.user.isGM && !!html.querySelector('.test-json'),
         onClick: (event, html) => {
-            const $html = $(html);
-            const message_id = $html.data('messageId');
-            const test = Test.from_json(JSON.parse($html.find('.test-json').val()));
+            const message_id = html.dataset.messageId;
+            const test = Test.from_json(JSON.parse(html.querySelector('.test-json').value));
 
             // Open edit dialog
-            new Dialog({
+            open_dialog({
                 title: `Edit Results`,
                 content: `
-                    <form class="saga-machine">
+                    <div>
                         <div class="form-group">
                             <label for="critical">Success</label>
                             <input type="checkbox" name="success" ${test.success ? 'checked' : ''}>
@@ -203,87 +197,69 @@ export async function add_edit_test(options) {
                                 </li>
                             </ol>
                         </div>
-                    </form>`,
-                render: html => {
+                    </div>`,
+                render: form => {
+                    const list = form.querySelector('.consequence-list');
+                    const prototype = form.querySelector('.consequence.prototype');
+                    const add_row = (type, value) => {
+                        const row = prototype.cloneNode(true);
+                        row.classList.remove('prototype');
+                        if (type) row.querySelector('[name=type]').value = type;
+                        row.querySelector('[name=value]').value = value;
+                        list.append(row);
+                    };
+
                     // Fill out existing consequences
-                    if (test.effects && test.effects.length) {
-                        // Get the prototype consequence node and parent node
-                        const prototype = html.find('.consequence.prototype');
-                        const parent = html.find('ol.consequence-list');
-
-                        // For each effect, clone the prototype and set up the form
-                        for (let effect of test.effects) {
-                            let value = null;
-                            switch (effect.type) {
-                                case 'consequence': value = effect.name; break;
-                                case 'damage': value = `${Number(effect.value) + (Number(effect.margin) || Number(test.margin))} ${effect.damage_type} ${effect.properties}`; break;
-                                case 'message': value = `${effect.key}: ${effect.value}`; break;
-                                default: value = '';
-                            }
-
-                            const clone = prototype.clone();
-                            clone.removeClass('prototype');
-                            clone.find("[name=type]").val(effect.type);
-                            clone.find("[name=value]").val(value);
-                            parent.append(clone);
+                    for (const effect of test.effects || []) {
+                        let value = '';
+                        switch (effect.type) {
+                            case 'consequence': value = effect.name; break;
+                            case 'damage': value = `${Number(effect.value) + (Number(effect.margin) || Number(test.margin))} ${effect.damage_type} ${effect.properties}`; break;
+                            case 'message': value = `${effect.key}: ${effect.value}`; break;
                         }
+                        add_row(effect.type, value);
                     }
 
-                    html.find('.consequence-list .item-create').click(event => {
-                        // Get the prototype consequence node and parent node, return if it wasn't found
-                        const prototype = html.find('.consequence.prototype');
-                        const parent = html.find('ol.consequence-list');
-                        if (!prototype || !prototype.length || !parent || !parent.length) return;
-
-                        const clone = prototype.clone();
-                        clone.removeClass('prototype');
-                        clone.find('.item-delete').click(event => $(event.currentTarget).closest(".consequence").remove());
-                        parent.append(clone);
+                    list.addEventListener('click', event => {
+                        if (event.target.closest('.item-create')) add_row(null, '');
+                        else if (event.target.closest('.item-delete')) event.target.closest('.consequence').remove();
                     });
-                    html.find('.consequence-list .item-delete').click(event => $(event.currentTarget).closest(".consequence").remove());
                 },
-                buttons: {
-                    Edit: {
-                        icon: "<i class='fas fa-check'></i>",
-                        label: 'OK',
-                        callback: async (html) => {
-                            // Set values based on the contents of the form
-                            test.success = html.find("input[name=success]").is(':checked');
-                            test.critical = html.find("input[name=critical]").is(':checked');
-                            test.margin = Number(html.find("input[name=margin]").val());
-                            test.edited = true;
+                submit: async form => {
+                    // Set values based on the contents of the form
+                    const { success, critical, margin } = form.elements;
+                    test.success = success.checked;
+                    test.critical = critical.checked;
+                    test.margin = Number(margin.value);
+                    test.edited = true;
 
-                            const effects = [];
-                            html.find('.consequence:not(.prototype)').each((i, e) => {
-                                const type = $(e).find('select[name=type]').val();
-                                const value = $(e).find('input[name=value]').val();
+                    test.effects = [...form.querySelectorAll('.consequence:not(.prototype)')].map(row => {
+                        const type = row.querySelector('[name=type]').value;
+                        const value = row.querySelector('[name=value]').value;
 
-                                const params = {};
-                                if      (type === 'consequence') params.name = value.trim();
-                                else if (type === 'message') {
-                                    const parts = value.split(': ');
-                                    if (parts.length >= 2) [params.key, params.value] = [parts[0], parts[1]];
-                                    else [params.key, params.value] = ['Message', parts[0]];
-                                }
-                                else if (type === 'damage') {
-                                    const parts = value.split(' ');
-                                    params.value = Number(parts?.[0]) - test.margin;
-                                    params.damage_type = parts?.[1];
-                                    if (parts.length >= 3) params.properties = ActionHelper.parse_properties(parts.slice(2).join(' '));
-                                }
-
-                                const effect = new Effect({type: type, ...params}, test);
-                                effect.apply(test.success ? 'success' : 'failure')
-                                effects.push(effect);
-                                test.effects = effects;
-                            });
-
-                            // Save edited card
-                            await ChatMessage.updateDocuments([{_id: message_id, content: test.content(), flavor: test.flavor()}], {});
+                        const params = {};
+                        if      (type === 'consequence') params.name = value.trim();
+                        else if (type === 'message') {
+                            const parts = value.split(': ');
+                            if (parts.length >= 2) [params.key, params.value] = [parts[0], parts[1]];
+                            else [params.key, params.value] = ['Message', parts[0]];
                         }
-                    }
+                        else if (type === 'damage') {
+                            const parts = value.split(' ');
+                            params.value = Number(parts?.[0]) - test.margin;
+                            params.damage_type = parts?.[1];
+                            if (parts.length >= 3) params.properties = ActionHelper.parse_properties(parts.slice(2).join(' '));
+                        }
+
+                        const effect = new Effect({type: type, ...params}, test);
+                        effect.apply(test.success ? 'success' : 'failure');
+                        return effect;
+                    });
+
+                    // Save edited card
+                    await ChatMessage.updateDocuments([{_id: message_id, content: test.content(), flavor: test.flavor()}], {});
                 }
-            }).render({ force: true });
+            });
         }
     });
 }

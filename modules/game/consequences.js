@@ -1,4 +1,5 @@
 import { run_in_order, saga_machine_path, system_setting } from "../system/utils.js";
+import { open_dialog } from "../system/dialog.js";
 
 /**
  * Put the standard Saga Machine consequences in the formated expected for Foundry status effects
@@ -207,67 +208,49 @@ export async function add_effect_from_ui(effect) {
 
         // If this consequence accepts a subject, prompt the user for it
         if (effect?.flags?.system?.subject_prompt)
-            new Dialog({
+            open_dialog({
                 title: `Specify Subject of ${consequence.name}`,
                 content: `
-                    <form>
-                        <div class="form-group">
-                            <label for="subject">Subject</label>
-                            <input type="text" name="subject" value="" autofocus>
-                        </div>
-                    </form>`,
-                buttons:{
-                    Confirm: {
-                        icon: "<i class='fas fa-check'></i>",
-                        label: 'OK',
-                        callback: async (html) => {
-                            const subject = html.find("[name=subject]").val().trim();  // Get the user set subject
+                    <div class="form-group">
+                        <label for="subject">Subject</label>
+                        <input type="text" name="subject" value="" autofocus>
+                    </div>`,
+                submit: async form => {
+                    const subject = form.elements.subject.value.trim();  // Get the user set subject
 
-                            // Update the subject
-                            await consequence.update({
-                                'system.specialized': true, 'system.specialization': subject, 'system.rank': 1
-                            });
+                    // Update the subject
+                    await consequence.update({
+                        'system.specialized': true, 'system.specialization': subject, 'system.rank': 1
+                    });
 
-                            // Special case for Desire and Fixated: remove other copies with a different subject
-                            if (effect?.flags?.system?.remove_others)
-                                actor.items.filter(c => c.name === consequence.name && c.type === "consequence" &&
-                                    c.system.specialization !== subject).forEach(c => c.delete());
-                        }
-                    }
-                },
-                default: 'Confirm'
-            }).render({ force: true });
+                    // Special case for Desire and Fixated: remove other copies with a different subject
+                    if (effect?.flags?.system?.remove_others)
+                        actor.items.filter(c => c.name === consequence.name && c.type === "consequence" &&
+                            c.system.specialization !== subject).forEach(c => c.delete());
+                }
+            });
 
         // Prompt for consequence value
         if (effect?.flags?.system?.value_prompt)
-            new Dialog({
+            open_dialog({
                 title: `Specify Descriptor and Value of ${consequence.name}`,
                 content: `
-                    <form>
-                        <div class="grid grid-2col">
-                            <label for="subject">Descriptor (optional)</label>
-                            <input type="text" name="subject" value="" autofocus>
-                            <label for="value">Value</label>
-                            <input type="number" name="value" value="1">
-                        </div>
-                    </form>`,
-                buttons:{
-                    Confirm: {
-                        icon: "<i class='fas fa-check'></i>",
-                        label: 'OK',
-                        callback: async (html) => {
-                            const subject = html.find("[name=subject]").val().trim();       // Get the user set subject
-                            const value = parseInt(html.find("[name=value]").val()) || 1;   // Get the user set value
+                    <div class="grid grid-2col">
+                        <label for="subject">Descriptor (optional)</label>
+                        <input type="text" name="subject" value="" autofocus>
+                        <label for="value">Value</label>
+                        <input type="number" name="value" value="1">
+                    </div>`,
+                submit: async form => {
+                    const subject = form.elements.subject.value.trim();       // Get the user set subject
+                    const value = parseInt(form.elements.value.value) || 1;   // Get the user set value
 
-                            // Update the subject and value
-                            const update = { 'system.rank': value };
-                            if (subject) Object.assign(update, { 'system.specialized': true, 'system.specialization': subject });
-                            await consequence.update(update);
-                        }
-                    }
-                },
-                default: 'Confirm'
-            }).render({ force: true });
+                    // Update the subject and value
+                    const update = { 'system.rank': value };
+                    if (subject) Object.assign(update, { 'system.specialized': true, 'system.specialization': subject });
+                    await consequence.update(update);
+                }
+            });
 }
 
 /**
@@ -299,29 +282,24 @@ export function prompt_on_effect_deletion(effect) {
         let consequences = actor.items.filter(c => c.name === effect.name && c.type === "consequence");
         if (!consequences.length) return true;
         if (consequences.length > 1 || effect?.flags?.system?.value_prompt) {
-            let content = '<form><div class="grid grid-2col">';
+            let content = '<div class="grid grid-2col">';
             consequences.forEach(c => {
                 const rank_display = effect?.flags?.system?.value_prompt || c.system.rank > 1 ? c.system.rank : '';
                 content += `<input type="radio" name="consequence" value="${c.id}" />
-                            <label for="consequence">${c.system.full_name} ${rank_display}</label>`
+                            <label for="consequence">${foundry.utils.escapeHTML(c.system.full_name)} ${rank_display}</label>`
             });
-            content += '</div></form>';
+            content += '</div>';
 
-            new Dialog({
+            open_dialog({
                 title: `Select Which ${consequences[0].name} to Remove`,
                 content: content,
-                buttons: {
-                    Confirm: {
-                        icon: "<i class='fa fa-trash'></i>",
-                        label: 'Remove',
-                        callback: async (html) => {
-                            const delete_id = html.find("input[name=consequence]:checked").val();
-                            if (delete_id) await actor.deleteEmbeddedDocuments("Item", [delete_id]);
-                        }
-                    }
-                },
-                default: 'Confirm'
-            }).render({ force: true });
+                icon: 'fa fa-trash',
+                label: 'Remove',
+                submit: async form => {
+                    const delete_id = form.querySelector('[name=consequence]:checked')?.value;
+                    if (delete_id) await actor.deleteEmbeddedDocuments("Item", [delete_id]);
+                }
+            });
 
             return false;
         }

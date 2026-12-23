@@ -18,7 +18,7 @@ system.json, template.json   The manifest, and the fields of every actor and ite
 modules/                     Source code. main.js is the entry point, and init.js registers everything.
   actor/, item/              The document classes (scores, damage, encumbrance, etc.) and their sheets
   game/                      Tests (rolls), damage, consequences, modifiers, active effects and combat
-  system/                    Hooks, chat card menu, settings, macros and shared functions
+  system/                    Hooks, chat card menu, settings, macros, and what all sheets and dialogs share
   libraries/                 Tagify, minified. Don't edit.
 templates/, styles/          Handlebars templates, and CSS. unified.css and sos.css are themes, chosen by a setting.
 packs/                       Compendiums, as LevelDB databases
@@ -88,11 +88,13 @@ To run one area: `npm run test:e2e -- damage -g "Pierce"`. Browser tests need a 
 - Imports need the `.js` extension, or Node can't load them for `npm test`.
 - Work on a branch. Commit messages say what changed in plain words, such as "Fix Apply Damage when the canvas is disabled".
 
+## Windows
+
+- Every sheet extends `SagaMachineSheet` in `modules/system/sheet.js`, which explains how its template works. Dialogs with one button use `open_dialog()` in `modules/system/dialog.js`.
+- A sheet is drawn again after every change. Values for display go in `context.data`, which is a copy, and never on the actor or item.
+- Don't use jQuery, or anything in `foundry.appv1`.
+- `styles/windows.css` has the basic look of windows, and the themes are written on top of it.
+
 ## Upcoming Foundry changes
 
-| Removed in | What we still use |
-|---|---|
-| v15 | The global `getTemplate` and `renderTemplate`, and `TableResult#text` |
-| v16 | The V1 windows (every sheet, and `Dialog`), and `template.json` |
-
-`plans/V15_READINESS.md` covers these. New windows should use ApplicationV2 or `DialogV2`, as the new round prompt does.
+Foundry v16 removes `template.json`, which we still use. `plans/V15_READINESS.md` covers it.

@@ -244,6 +244,33 @@ test('Edit Results changes the card for everyone', async ({ gm, player }) => {
     await expect(test_cards(gm, 'Str-10').locator('.damage')).toHaveAttribute('data-pierce', '-1');
 });
 
+test('Edit Results can remove an effect', async ({ gm }) => {
+    await strength_test(gm);
+    await set_tn(gm, 10);
+    const card = await make_test(gm, 'Str-10', 7);
+    const edit = window_titled(gm, 'Edit Results');
+    await choose_from_menu(gm, card, 'Edit Results');
+    await edit.locator('.item-create').click();
+    await edit.locator('.consequence:not(.prototype) [name=type]').selectOption('Message');
+    await edit.locator('.consequence:not(.prototype) [name=value]').fill('Note: Well done');
+    await edit.getByRole('button', { name: 'OK' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(card).toContainText('Well done');
+    await settle(gm);
+
+    await choose_from_menu(gm, card, 'Edit Results');
+    await expect(edit.locator('.consequence:not(.prototype) [name=value]')).toHaveValue('Note: Well done');
+    await edit.locator('.consequence:not(.prototype) .item-delete').click();
+    await edit.getByRole('button', { name: 'OK' }).click();
+    await expect(card).not.toContainText('Well done');
+});
+
+test('modifiers that are still being typed count', async ({ gm }) => {
+    await strength_test(gm);
+    await dialog(gm).locator('.modifier-tags .tagify__input').first().pressSequentially('3');
+    await expect(await make_test(gm, 'Str', 7)).toContainText('+3');
+});
+
 test.describe('hotbar macros', () => {
     const slot = (page, number) => page.locator(`#hotbar [data-slot="${number}"]`);
 

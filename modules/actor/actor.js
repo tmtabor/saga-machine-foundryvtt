@@ -5,6 +5,7 @@ import { median, run_in_order, system_setting } from "../system/utils.js";
 import { Effect, WoundFactory } from "../game/damage.js";
 import { apply_modifiers, ModifierSet } from "../game/modifiers.js";
 import { ActionHelper } from "../item/item.js";
+import { open_dialog } from "../system/dialog.js";
 
 /**
  * The last hit being applied to each actor, by UUID
@@ -350,30 +351,21 @@ export class SagaMachineActor extends Actor {
         const wound = await WoundFactory.generate_wound(type, critical);
 
         // Prompt the user for the descriptor
-        new Dialog({
+        open_dialog({
             title: `Describe ${consequence_name}`,
             content: `
-                <form>
-                    <div class="form-group">
-                        <label for="descriptor">Descriptor</label>
-                        <input type="text" name="descriptor" value="${wound.descriptor}" autofocus>
-                    </div>
-                </form>`,
-            buttons:{
-                Confirm: {
-                    icon: "<i class='fas fa-check'></i>",
-                    label: 'OK',
-                    callback: async (html) => {
-                        const final_descriptor = html.find("[name=descriptor]").val();  // Get the user set descriptor
-                        if (wound.descriptor !== final_descriptor) wound.description = '';
+                <div class="form-group">
+                    <label for="descriptor">Descriptor</label>
+                    <input type="text" name="descriptor" value="${foundry.utils.escapeHTML(wound.descriptor)}" autofocus>
+                </div>`,
+            submit: async form => {
+                const final_descriptor = form.elements.descriptor.value;  // Get the user set descriptor
+                if (wound.descriptor !== final_descriptor) wound.description = '';
 
-                        // Add the descriptor to the wound
-                        await actor_copy.update({'system.specialized': true, 'system.specialization': final_descriptor, 'system.description': wound.description});
-                    }
-                }
-            },
-            default: 'Confirm'
-        }).render({ force: true });
+                // Add the descriptor to the wound
+                await actor_copy.update({'system.specialized': true, 'system.specialization': final_descriptor, 'system.description': wound.description});
+            }
+        });
     }
 
     /*****************

@@ -190,6 +190,7 @@ test('action: effects', async ({ gm }) => {
     const saved = () => get(gm, uuid, 'system.action_effects', true);
     const row = effects(sheet);
 
+    await expect(sheet.locator('.action-effect.prototype'), 'The row that is copied').toBeHidden();
     await sheet.locator('.action-row .item-create').click();
     await expect(row).toHaveCount(1);
     await enter(row.locator('[name=damage_value]'), 4);
