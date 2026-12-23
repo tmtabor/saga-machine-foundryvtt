@@ -161,3 +161,16 @@ export async function run_in_order(queue, key, task) {
 	try { return await current; }
 	finally { if (queue.get(key) === current) queue.delete(key); }
 }
+
+/**
+ * Separate a skill's name from its specialization, which is the last part in parentheses
+ *
+ * Ex: "Alternate Form (Wolf)" is the skill "Alternate Form" with the specialization "Wolf"
+ *
+ * @param {string} full_name
+ * @return {{skill: string, specialization: string|null}}
+ */
+export function parse_skill(full_name) {
+	const match = full_name.match(/^(.*\S)\s*\(([^()]+)\)\s*$/);
+	return match ? { skill: match[1], specialization: match[2] } : { skill: full_name, specialization: null };
+}

@@ -1,5 +1,5 @@
 import Tagify from "../libraries/tagify.min.js";
-import { capitalize, system_setting, test_label, token_actor, saga_machine_path } from "../system/utils.js";
+import { capitalize, parse_skill, system_setting, test_label, token_actor, saga_machine_path } from "../system/utils.js";
 import { ModifierSet } from "./modifiers.js";
 import { Effect } from "./damage.js";
 import { ActionHelper } from "../item/item.js";
@@ -222,9 +222,7 @@ export class Test {
      */
     lookup_skill() {
         // Separate skill name from specialization
-        let specialization = this.skill.match(/\(([^\)]+)\)/);
-        if (specialization) specialization = specialization[specialization.length - 1];
-        let skill = specialization ? this.skill.split(' ')[0] : this.skill;
+        const { skill, specialization } = parse_skill(this.skill);
 
         // If no specialization, filter skills
         let matching_skills = [];
@@ -232,9 +230,8 @@ export class Test {
             matching_skills = this.actor.items.filter(item => item.type === 'skill' && item.name === skill);
         }
 
-        // Otherwise, clean the specialization then filter
+        // Otherwise, filter by both
         else {
-            specialization = specialization.replace(/[()]/g, '');
             matching_skills = this.actor.items.filter(item => item.type === 'skill' && item.name === skill &&
                 item.system.specialization === specialization);
         }
