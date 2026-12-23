@@ -1,6 +1,53 @@
 import { system_setting } from "../system/utils.js";
 
 /**
+ * Do the math in a modifier's value, such as 50*2 or -1*(3+4), dropping any fraction
+ *
+ * Accepts only numbers, parentheses and + - * /. Anything else, such as a variable that was not found, counts as 0.
+ *
+ * @param {string|null} text
+ * @return {number}
+ */
+export function do_math(text) {
+    if (!text?.trim()) return 0;
+    const tokens = text.match(/\d+(?:\.\d+)?|\S/g);
+    let position = 0;
+
+    const invalid = () => { throw new Error('Invalid math'); };
+    const sum = () => {
+        let value = product();
+        while (tokens[position] === '+' || tokens[position] === '-')
+            value = tokens[position++] === '+' ? value + product() : value - product();
+        return value;
+    };
+    const product = () => {
+        let value = factor();
+        while (tokens[position] === '*' || tokens[position] === '/')
+            value = tokens[position++] === '*' ? value * factor() : value / factor();
+        return value;
+    };
+    const factor = () => {
+        const token = tokens[position++];
+        if (token === '-') return -factor();
+        if (token === '+') return factor();
+        if (token === '(') {
+            const value = sum();
+            return tokens[position++] === ')' ? value : invalid();
+        }
+        return /^\d/.test(token ?? '') ? Number(token) : invalid();
+    };
+
+    try {
+        const value = sum();
+        if (position < tokens.length || !Number.isFinite(value)) invalid();
+        return Math.trunc(value) || 0;
+    } catch (e) {
+        console.warn(`Ignoring modifier value that is not valid math: ${text}`);
+        return 0;
+    }
+}
+
+/**
  * Apply modifiers to the base value of a score, rounding down after each step:
  *
  * 1. Add the flat modifier
@@ -115,6 +162,7 @@ export class ModifierSet {
      * Accepts list of raw key/value strings and returns a list of ModifierSet objects
      *
      * Ex: name=short_name&description=for_tooltip&boons=0&banes=0&modifier=0&divide=0&percent=0
+     * Numbers may include math, such as percent=50*2
      *
      * @param {string[]} raw_mods_list
      * @returns {ModifierSet[]}
@@ -124,15 +172,16 @@ export class ModifierSet {
         try {
             raw_mods_list.forEach(m => {
                 const params = new URLSearchParams(m);
+                const math = new URLSearchParams(String(m).replaceAll('+', '%2B'));   // Otherwise, + is read as a space
                 mods_list.push(new ModifierSet({
                     name: params.get('name'),
                     description: params.get('description'),
-                    boons: params.get('boons'),
-                    banes: params.get('banes'),
-                    modifier: params.get('modifier'),
-                    divide: params.get('divide'),
-                    percent: params.get('percent'),
-                    stress_boons: params.get('stress_boons')
+                    boons: do_math(math.get('boons')),
+                    banes: do_math(math.get('banes')),
+                    modifier: do_math(math.get('modifier')),
+                    divide: do_math(math.get('divide')),
+                    percent: do_math(math.get('percent')),
+                    stress_boons: do_math(math.get('stress_boons'))
                 }));
             });
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The least that modifiers.js needs from Foundry
 globalThis.game = { settings: { get: () => false }, system: { id: 'saga-machine' } };
-const { apply_modifiers, ModifierSet } = await import('../modules/game/modifiers.js');
+const { apply_modifiers, do_math, ModifierSet } = await import('../modules/game/modifiers.js');
 
 const parse = (...raw) => ModifierSet.parse(raw);
 const total = (...raw) => ModifierSet.total_modifiers(parse(...raw));
@@ -52,4 +52,25 @@ test('calculates scores', async t => {
     ];
     for (const [base, raw, expected] of cases)
         await t.test(`${base} with ${raw.join(', ')} is ${expected}`, () => assert.equal(apply_modifiers(base, total(...raw)), expected));
+});
+
+test('does math', async t => {
+    const cases = { '1': 1, '-4': -4, '+2': 2, '50*2': 100, '-2*3': -6, '(1+2)*2': 6, '1+2*3': 7, '2--2': 4, '3*-2': -6,
+        ' 2 * 3 ': 6, '10-3-2': 5, '7/2': 3, '-1*5+9': 4, '1.5*2': 3, '-2*0': 0, '': 0 };
+    for (const [text, expected] of Object.entries(cases))
+        await t.test(`"${text}" is ${expected}`, () => assert.equal(do_math(text), expected));
+    await t.test('missing values are 0', () => assert.equal(do_math(null), 0));
+});
+
+test('rejects anything other than math', async t => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const rejected = ['1*@rank', 'alert(1)', '2 2', '2+', '(2', '2)', '1/0', '2**3', '0x10', 'null'];
+    for (const text of rejected) assert.equal(do_math(text), 0, text);
+    assert.equal(warn.mock.callCount(), rejected.length);
+});
+
+test('does math in parameters, including +', () => {
+    assert.equal(parse('percent=50*2')[0].percent, 100);
+    assert.equal(parse('name=Swarm&modifier=-1*5+9')[0].modifier, 4);
+    assert.equal(parse('name=Fleet+of+Foot&modifier=1')[0]._name, 'Fleet of Foot');
 });

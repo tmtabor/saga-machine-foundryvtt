@@ -1,5 +1,6 @@
 import { SagaMachineActor } from "./actor/actor.js";
 import { CharacterSheet, StashSheet, VehicleSheet } from "./actor/actor-sheet.js";
+import { SagaMachineActiveEffect } from "./game/active-effect.js";
 import { SagaMachineCombat, SagaMachineCombatant } from "./game/combat.js";
 import { SagaMachineCombatTracker } from "./game/combat-tracker.js";
 import { generate_conditions } from "./game/consequences.js";
@@ -7,8 +8,8 @@ import { SagaMachineItem } from "./item/item.js";
 import { SkillSheet, TraitSheet, OriginSheet, PathSheet, ConsequenceSheet, PhysicalItemSheet, AmbitionSheet,
     ActionSheet } from "./item/item-sheet.js";
 import { create_active_effect, create_item, delete_active_effect, delete_item, drop_actor_sheet_data,
-    get_chat_log_entry_context, hotbar_drop, pre_create_active_effect, pre_delete_active_effect, pre_update_combat,
-    render_chat_message, update_active_effect, update_actor, update_item } from "./system/hooks.js";
+    get_chat_log_entry_context, hotbar_drop, pre_delete_active_effect, pre_update_combat,
+    render_chat_message, update_actor, update_item } from "./system/hooks.js";
 import { sm_test_macro } from "./system/macros.js";
 import { localize_image, saga_machine_path } from "./system/utils.js";
 import { register_config, level_config, luck_exp_config, luck_label_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
@@ -35,6 +36,7 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         // Define custom document classes
         CONFIG.Actor.documentClass = SagaMachineActor;
         CONFIG.Item.documentClass = SagaMachineItem;
+        CONFIG.ActiveEffect.documentClass = SagaMachineActiveEffect;
         CONFIG.Combatant.documentClass = SagaMachineCombatant
         CONFIG.Combat.documentClass = SagaMachineCombat
 
@@ -91,9 +93,7 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         Hooks.on('updateItem', update_item);
         Hooks.on('deleteItem', delete_item);
 
-        Hooks.on('preCreateActiveEffect', pre_create_active_effect);
         Hooks.on('createActiveEffect', create_active_effect);
-        Hooks.on('updateActiveEffect', update_active_effect);
         Hooks.on('preDeleteActiveEffect', pre_delete_active_effect);
         Hooks.on('deleteActiveEffect', delete_active_effect);
 

@@ -1,5 +1,4 @@
-import { add_effect_from_ui, evaluate_effect_variables, prompt_on_effect_deletion, remove_effect_from_ui, sync_effects,
-    sync_status } from "../game/consequences.js"
+import { add_effect_from_ui, prompt_on_effect_deletion, remove_effect_from_ui, sync_status } from "../game/consequences.js"
 import { create_hotbar_macro } from "./macros.js";
 import { add_apply_damage, add_edit_test, add_push_luck, attach_test_data, drop_chat_damage } from "./chat.js";
 
@@ -94,25 +93,6 @@ export async function delete_item(item, options, id) {
 }
 
 /**
- * Run before an active effect is created: Hooks.on('preCreateActiveEffect')
- *
- * @param {ActiveEffect} effect
- * @param data
- * @param options
- * @param {string} id
- * @return {boolean}
- */
-export function pre_create_active_effect(effect, data, options, id) {
-    let continue_forward = true;
-
-    // If creating an effect on an actor which came from an item, replace @ variables with correct value
-    if (game.user.id === id && effect.modifiesActor && effect.parent && effect.parent.type === 'character'
-        && effect.origin) evaluate_effect_variables(effect)
-
-    return continue_forward;
-}
-
-/**
  * Run after an active effect is created: Hooks.on('createActiveEffect')
  *
  * @param {ActiveEffect} effect
@@ -124,25 +104,6 @@ export async function create_active_effect(effect, options, id) {
     // If this is a status applied directly from the UI
     if (game.user.id === id && !effect.origin && effect.statuses?.size && effect.target)
         await add_effect_from_ui(effect);
-
-    // Creating an effect on an item which belongs to an actor
-    if (game.user.id === id && !effect.modifiesActor && effect.transfer && effect.parent && effect.parent.parent &&
-        effect.parent.parent.type === 'character') await sync_effects(effect.parent);
-}
-
-/**
- * Run after an active effect is updated: Hooks.on('updateActiveEffect')
- *
- * @param {ActiveEffect} effect
- * @param change
- * @param options
- * @param {string} id
- * @return {Promise<void>}
- */
-export async function update_active_effect(effect, change, options, id) {
-    // Updating an effect on an item which belongs to an actor
-    if (game.user.id === id && !effect.modifiesActor && effect.transfer && effect.parent && effect.parent.parent &&
-        effect.parent.parent.type === 'character') await sync_effects(effect.parent);
 }
 
 /**
@@ -176,10 +137,6 @@ export async function delete_active_effect(effect, options, id) {
     // If this is a status applied directly from the UI
     if (game.user.id === id && !options.keep_consequence && !effect.origin && effect.statuses?.size && effect.target)
         await remove_effect_from_ui(effect);
-
-    // Deleting an effect on an item which belongs to an actor
-    if (game.user.id === id && !effect.modifiesActor && effect.transfer && effect.parent && effect.parent.parent &&
-        effect.parent.parent.type === 'character') await sync_effects(effect.parent, true);
 }
 
 /**
