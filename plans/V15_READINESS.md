@@ -9,6 +9,7 @@ Nothing here has been implemented yet. Each ticket below can be handed to a sepa
 | Removed in | What we use | Where | Ticket |
 |---|---|---|---|
 | v15 | Global `getTemplate` and `renderTemplate` | `modules/system/utils.js:110`, `modules/game/tests.js:661` | 1 |
+| v15 | `TableResult#text` | `WoundFactory.generate_wound()` in `modules/game/damage.js:294`, when the world has a Grave Wounds table | 1 |
 | v16 | V1 dialogs (`new Dialog`) | Six calls, listed in tickets 3 and 4 | 3, 4 |
 | v16 | V1 sheets | Every class in `modules/actor/actor-sheet.js` and `modules/item/item-sheet.js`, plus `modules/init.js:47-48` | 5 to 11 |
 | v16 | `template.json` | Every field of our 3 actor types and 8 item types | 12, 13 |
@@ -16,7 +17,7 @@ Nothing here has been implemented yet. Each ticket below can be handed to a sepa
 
 `system.json` also has a `maximum` of 14, so v15 will not load the system until ticket 14 raises it.
 
-This comes from comparing our code with the deprecations in the v14.367 source. No other use of anything marked for removal in v15 was found. Already up to date: chat, tracker and origin menus, the `renderChatMessageHTML` hook, and message visibility options.
+This comes from comparing our code with the deprecations in the v14.367 source. `TableResult#text` was found later, by the test suite, because its warning only appears when a Grave Wound is drawn from a table. No other use of anything marked for removal in v15 was found. Already up to date: chat, tracker and origin menus, the `renderChatMessageHTML` hook, and message visibility options.
 
 ### v15 changes to watch
 
@@ -61,14 +62,15 @@ Foundry is still working on "V15 Prototype 1" (checked 2026-12-22), so this list
 
 ## Tickets
 
-### 1. Replace the two globals
+### 1. Replace what v15 removes
 
 **Needs:** nothing. Can be done now.
 
 - In `load_template_partials()` in `modules/system/utils.js`, use `foundry.applications.handlebars.getTemplate`.
 - In `test_dialog()` in `modules/game/tests.js`, use `foundry.applications.handlebars.renderTemplate`.
+- In `WoundFactory.generate_wound()` in `modules/game/damage.js`, replace `.text` on the drawn result. In v14 it returns `description` for a text result and `name` for any other type, so use the same two fields: `result.type === 'text' ? result.description : result.name`. Both already exist in v14.
 
-**Done when:** every sheet type and the test dialog open without a warning about either global, and the character sheet's header, sidebar and inventory still appear.
+**Done when:** every sheet type and the test dialog open without a warning about either global, the character sheet's header, sidebar and inventory still appear, and a Grave Wound drawn from a table has the same descriptor and description as before, without a warning. The `damage` tests and "opening every window" in `tests/foundry/contract.spec.mjs` cover the table.
 
 ### 2. Update the compendiums
 
