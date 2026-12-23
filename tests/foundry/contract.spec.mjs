@@ -52,6 +52,8 @@ const CLASSES = {
 const FUNCTIONS = [
     'foundry.applications.api.DialogV2',
     'foundry.applications.api.DialogV2.prototype.render',
+    'foundry.applications.handlebars.getTemplate',
+    'foundry.applications.handlebars.renderTemplate',
     'foundry.applications.ux.ContextMenu.create',
     'foundry.dice.terms.Die',
     'foundry.dice.terms.Die.prototype.mapRandomFace',
@@ -75,7 +77,7 @@ const FUNCTIONS = [
     'foundry.utils.randomID',
     'foundry.utils.setProperty',
     'ActiveEffect', 'Actor', 'ChatMessage', 'Combat', 'Combatant', 'Item', 'Macro', 'Roll', 'Dialog',
-    'Hooks.on', 'Hooks.once', 'fromUuid', 'fromUuidSync', 'getTemplate', 'renderTemplate', 'jQuery',
+    'Hooks.on', 'Hooks.once', 'fromUuid', 'fromUuidSync', 'jQuery',
     'Handlebars.registerHelper', 'Handlebars.registerPartial', 'Handlebars.escapeExpression',
     'String.prototype.capitalize', 'String.prototype.slugify',
     'game.settings.get', 'game.settings.register', 'ui.notifications.warn'

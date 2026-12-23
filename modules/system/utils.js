@@ -107,7 +107,7 @@ export function system_setting(key, default_value=null) {
  */
 export async function load_template_partials(partials) {
 	for (const partial of partials) {
-		const template = await getTemplate(partial.path);
+		const template = await foundry.applications.handlebars.getTemplate(partial.path);
 		Handlebars.registerPartial(partial.name, template);
 	}
 }

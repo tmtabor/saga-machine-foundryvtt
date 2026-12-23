@@ -1,17 +1,5 @@
 [
   {
-    "warning": "You are accessing the global \"getTemplate\" which is now namespaced under foundry.applications.handlebars.getTemplate",
-    "removed_in": 15,
-    "source": "browser",
-    "used_by": "modules/system/utils.js"
-  },
-  {
-    "warning": "You are accessing the global \"renderTemplate\" which is now namespaced under foundry.applications.handlebars.renderTemplate",
-    "removed_in": 15,
-    "source": "browser",
-    "used_by": "modules/game/tests.js"
-  },
-  {
     "warning": "The V1 Application framework is deprecated",
     "removed_in": 16,
     "source": "browser",
@@ -22,12 +10,6 @@
     "removed_in": 16,
     "source": "package",
     "used_by": "template.json"
-  },
-  {
-    "warning": "TableResult#text is deprecated",
-    "removed_in": 15,
-    "source": "browser",
-    "used_by": "WoundFactory.generate_wound() in modules/game/damage.js, when the world has a Grave Wounds table"
   },
   {
     "warning": "The \"Saga Machine\" system's manifest contained the following unknown keys: \"templateVersion\", \"author\", \"gridDistance\", \"gridUnits\"",

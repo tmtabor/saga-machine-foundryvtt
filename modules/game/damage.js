@@ -291,7 +291,8 @@ export class WoundFactory {
         if (critical && type !== 'fat') {
             const grave_wounds_table = game.tables.getName('Grave Wounds');
             if (grave_wounds_table) {
-                wound.description = (await grave_wounds_table.draw()).results[0].text;
+                const [result] = (await grave_wounds_table.draw()).results;
+                wound.description = result.type === 'text' ? result.description : result.name;
                 wound.descriptor = wound.description.split(':')[0];
                 return wound;
             }
