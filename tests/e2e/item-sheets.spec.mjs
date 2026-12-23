@@ -48,14 +48,15 @@ for (const [type, { fields, description }] of Object.entries(TYPES))
 /** The box that holds the tags of an action's modifiers or properties */
 const tags = (sheet, name) => sheet.locator(`.tagify:has(+ [name="system.${name}"])`);
 
-/** Add tags, waiting for each to be saved, since the sheet is then drawn again */
-async function add_tags(page, sheet, uuid, name, ...values) {
-    for (const [i, value] of values.entries()) {
-        await tags(sheet, name).locator('.tagify__input').click();
+/** Type tags into a box, without leaving it */
+async function type_tags(page, sheet, name, ...values) {
+    const box = tags(sheet, name);
+    const count = await box.locator('.tagify__tag').count();
+    await box.locator('.tagify__input').click();
+    for (const [index, value] of values.entries()) {
         await page.keyboard.type(value);
         await page.keyboard.press('Enter');
-        await expect.poll(async () => (await get(page, uuid, `system.${name}`, true)).length).toBe(i + 1);
-        await settle(page);
+        await expect(box.locator('.tagify__tag')).toHaveCount(count + index + 1);
     }
 }
 
@@ -68,10 +69,14 @@ test('action: changes are saved', async ({ gm }) => {
     const sheet = await open_sheet(gm, uuid);
     await edit_fields(gm, sheet, uuid, { 'system.group': 'Attacks', 'system.stat': 'dexterity', 'system.skill': 'Melee',
         'system.tn': 'Defense', 'system.attack_option': true });
-    await add_tags(gm, sheet, uuid, 'modifiers', 'Aim +', '2');
-    await add_tags(gm, sheet, uuid, 'properties', 'Pierce 2');
+    await type_tags(gm, sheet, 'modifiers', 'Aim +', '2');
+    await gm.keyboard.press('Tab');
     await expect.poll(() => get(gm, uuid, 'system.modifiers', true)).toEqual(['Aim ⊕', '2']);
+    await settle(gm);
+    await type_tags(gm, sheet, 'properties', 'Pierce 2');
+    await gm.keyboard.press('Tab');
     await expect.poll(() => get(gm, uuid, 'system.properties', true)).toEqual(['Pierce 2']);
+    await settle(gm);
     await open_tab(sheet, 'Description');
     await write_text(sheet, 'system.description', 'A wide swing');
 
@@ -87,14 +92,84 @@ test('action: changes are saved', async ({ gm }) => {
     await open_tab(again, 'Description');
     await expect(again).toContainText('A wide swing');
 
-    // Changing something else keeps them, and they can be removed. The tags take 0.1 seconds to be ready to save after the
-    // sheet is drawn. Before that they would be saved as text, which has the same effect but isn't what is expected here.
-    await expect(again.locator('[name="system.modifiers"]')).toHaveValue(/^\[/);
+    // Changing something else keeps them, and they can be removed
     await edit_fields(gm, again, uuid, { name: 'Slash Twice' });
     expect(await get(gm, uuid, 'system.modifiers', true)).toEqual(['Aim ⊕', '2']);
     await open_tab(again, 'Basics');
     await tags(again, 'modifiers').locator('.tagify__tag').first().locator('.tagify__tag__removeBtn').click();
     await expect.poll(() => get(gm, uuid, 'system.modifiers', true)).toEqual(['2']);
+});
+
+test.describe('action: tags', () => {
+    /** Create an action, on its own or inside of an item, and open its sheet. saved() is the list of modifiers. */
+    async function open_action(gm, inside) {
+        const alice = await create_actor(gm, { name: 'Alice' });
+        const system = { group: 'Attacks', stat: 'strength', modifiers: ['Aim ⊕', '2'], properties: ['Pierce 2'] };
+        const action = { _id: 'slashslashslash0', name: 'Slash', type: 'action', img: 'icons/svg/sword.svg', system };
+        const [uuid] = await create_items(gm, alice, inside ? { name: 'Sword', type: 'item', system: { actions: [action] } } : action);
+        if (inside) {
+            const sword = await open_sheet(gm, uuid);
+            await open_tab(sword, 'Actions');
+            await sword.locator('.action-edit').click();
+        }
+        else await open_sheet(gm, uuid);
+        const sheet = window_titled(gm, 'Slash');
+        await expect(tags(sheet, 'modifiers').locator('.tagify__tag')).toHaveCount(2);
+        // Tagify ignores changes until it has copied the tags to its input, a moment after the sheet is drawn
+        await expect(sheet.locator('[name="system.modifiers"]')).toHaveValue(/^\[/);
+        const saved = () => get(gm, uuid, inside ? 'system.actions.0.system.modifiers' : 'system.modifiers', true);
+        return { uuid, sheet, saved };
+    }
+
+    for (const inside of [false, true])
+        test.describe(inside ? 'inside of an item' : 'on its own', () => {
+            test('several can be typed before they are saved', async ({ gm }) => {
+                const { sheet, saved } = await open_action(gm, inside);
+                const box = tags(sheet, 'modifiers');
+                await type_tags(gm, sheet, 'modifiers', 'Cover -');
+                // The widget takes a moment to report a change, which must not take the cursor away
+                await expect(sheet.locator('[name="system.modifiers"]')).toHaveValue(/Cover/);
+                await settle(gm);
+                expect(await saved(), 'Not saved yet').toEqual(['Aim ⊕', '2']);
+                await expect(box.locator('.tagify__input')).toBeFocused();
+                await gm.keyboard.type('High Ground +, -1,');       // Commas separate them too
+                await expect(box.locator('.tagify__tag')).toHaveText(['Aim ⊕', '2', 'Cover ⊖', 'High Ground ⊕', '-1']);
+                await sheet.locator('[name="system.skill"]').click();
+                await expect.poll(saved).toEqual(['Aim ⊕', '2', 'Cover ⊖', 'High Ground ⊕', '-1']);
+            });
+
+            test('closing the sheet saves them, with any still being typed', async ({ gm }) => {
+                const { sheet, saved } = await open_action(gm, inside);
+                await type_tags(gm, sheet, 'modifiers', 'Cover -');
+                await gm.keyboard.type('High Ground +');
+                await close_window(sheet);
+                await expect.poll(saved).toEqual(['Aim ⊕', '2', 'Cover ⊖', 'High Ground ⊕']);
+            });
+
+            test('removing one saves', async ({ gm }) => {
+                const { sheet, saved } = await open_action(gm, inside);
+                const box = tags(sheet, 'modifiers');
+                await box.locator('.tagify__tag', { hasText: 'Aim' }).locator('.tagify__tag__removeBtn').click();
+                await expect(box.locator('.tagify__tag')).toHaveCount(1);
+                await sheet.locator('[name="system.skill"]').click();
+                await expect.poll(saved).toEqual(['2']);
+            });
+
+            test('changing something else as soon as the sheet is drawn keeps them as a list', async ({ gm }) => {
+                const { uuid, sheet, saved } = await open_action(gm, inside);
+                await settle(gm);
+                // Done by code, since the widget is ready before anyone could click
+                await sheet.evaluate(async element => {
+                    const app = ui.windows[element.dataset.appid];
+                    await app._render(true);
+                    const skill = app.element[0].querySelector('[name="system.skill"]');
+                    skill.value = 'Melee';
+                    skill.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                await expect.poll(() => get(gm, uuid, inside ? 'system.actions.0.system.skill' : 'system.skill', true)).toBe('Melee');
+                expect(await saved()).toEqual(['Aim ⊕', '2']);
+            });
+        });
 });
 
 test('action: a stat and a score replace each other', async ({ gm }) => {

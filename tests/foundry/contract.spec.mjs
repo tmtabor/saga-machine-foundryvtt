@@ -43,7 +43,7 @@ const CLASSES = {
     },
     'foundry.appv1.sheets.ItemSheet': {
         ours: 'CONFIG.Item.sheetClasses',
-        overrides: ['id', 'template', 'getData', 'activateListeners', '_getSubmitData', '_onSubmit',
+        overrides: ['id', 'template', 'getData', 'activateListeners', '_getSubmitData', '_onSubmit', 'close',
             'static defaultOptions']
     }
 };

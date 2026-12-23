@@ -540,7 +540,7 @@ export class ActionSheet extends SagaMachineItemSheet {
             if (input.getAttribute('name') === 'system.properties' && Array.isArray(this.item.system.properties))
                 input.value = this.item.system.properties.join(',');
 
-            new Tagify(input, {
+            const tagify = new Tagify(input, {
                 duplicates: true,
                 transformTag: tag_data => {
                     tag_data.style = ModifierSet.color(tag_data.value);
@@ -548,6 +548,7 @@ export class ActionSheet extends SagaMachineItemSheet {
                         tag_data.value = tag_data.value.replaceAll('+', '⊕').replaceAll('-', '⊖');
                 }
             });
+            this.save_tags_on_leaving(tagify);
         }
 
         // Blank other score or stat with new selection
@@ -561,6 +562,48 @@ export class ActionSheet extends SagaMachineItemSheet {
         html.find('.action-row .item-create').click(this.add_effect.bind(this));
         html.find('.action-row .item-delete').click(this.delete_effect.bind(this));
 	}
+
+    /**
+     * Save changes to a tag widget once the user leaves it, instead of after each tag. Saving draws the sheet again, which
+     * would interrupt anyone typing several.
+     *
+     * @param {Tagify} tagify
+     */
+    save_tags_on_leaving(tagify) {
+        const { originalInput: input, scope } = tagify.DOM;
+        let unsaved = false;
+
+        const save = () => {
+            const has_focus = scope.contains(document.activeElement);
+            if (!unsaved || has_focus || !input.isConnected) return;
+            unsaved = false;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        // Hold every change that Tagify reports. When the user leaves, it reports one before it adds any text that was still
+        // being typed, so wait for it to finish before saving.
+        input.addEventListener('change', event => {
+            if (!event.simulated) return;
+            event.stopImmediatePropagation();
+            unsaved = true;
+            setTimeout(save);
+        });
+        scope.addEventListener('focusout', () => setTimeout(save));
+    }
+
+    /**
+     * Add any tag that was still being typed before closing, which saves the sheet. Pressing Close doesn't leave the widget.
+     *
+     * @inheritDoc
+     * @override
+     */
+    async close(options={}) {
+        for (const { __tagify: tagify } of this.element.find('.tag-input')) {
+            const text = tagify?.DOM.input.textContent.trim();
+            if (text) tagify.addTags(text, true);
+        }
+        return super.close(options);
+    }
 
     /**
      * Get the action form data, with special handling for stat, tags and effects
@@ -587,11 +630,10 @@ export class ActionSheet extends SagaMachineItemSheet {
         if ('system.stat' in data && Array.isArray(data['system.stat']) && data['system.stat'].length >= 2)
             data['system.stat'] = !!data['system.stat'][0] ? data['system.stat'][0] : data['system.stat'][1];
 
-        // Special handling for modifier / property tag widgets
-        if ('system.modifiers' in data)
-            try { data['system.modifiers'] = JSON.parse(data['system.modifiers']).map(m => m.value); } catch {}
-        if ('system.properties' in data)
-            try { data['system.properties'] = JSON.parse(data['system.properties']).map(m => m.value); } catch {}
+        // Special handling for modifier / property tag widgets. Ask the widget for its tags, since it takes a moment to copy
+        // them to its input. Until then the input has out of date or plain text.
+        for (const input of this.form.querySelectorAll('.tag-input'))
+            if (input.name in data && input.__tagify) data[input.name] = input.__tagify.value.map(tag => tag.value);
 
         // Special handling for effects
 
