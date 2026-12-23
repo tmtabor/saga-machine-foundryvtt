@@ -553,6 +553,10 @@ export class CharacterHelper {
             actor.system.scores.health.max = actor.calculate_score('health',
                 actor.system.stats.strength.value + actor.system.stats.endurance.value);
 
+        // Starting Luck, which is the saved value plus modifiers
+        actor.system.scores.luck.max = Math.max(0,
+            actor.calculate_score('luck', CharacterHelper.saved_luck(actor)));
+
         // Wound total
         actor.system.scores.health.value = actor.wound_total();
 
@@ -610,6 +614,16 @@ export class CharacterHelper {
     }
 
     /**
+     * Return the character's starting Luck, not including modifiers from traits
+     *
+     * @param {SagaMachineActor} actor
+     * @return {number}
+     */
+    static saved_luck(actor) {
+        return Number(actor._source.system.scores?.luck?.max ?? 5);
+    }
+
+    /**
      * Return the experience offset of the character's starting Luck score - use in Shadows Over Sol genelines
      *
      * @param {number} luck
@@ -654,7 +668,7 @@ export class CharacterHelper {
             if (item.type === 'skill') skills += CharacterHelper.stat_cost(item.system.rank, item.system.free_ranks);
             if (item.type === 'trait') traits += item.system.ranked ? item.system.cost * item.system.rank : item.system.cost;
         }
-        let luck = system_setting('luck_exp', false) ? CharacterHelper.luck_cost(actor.system.scores.luck.max) : 0;
+        let luck = system_setting('luck_exp', false) ? CharacterHelper.luck_cost(CharacterHelper.saved_luck(actor)) : 0;
 
         const total = stats + skills + traits + luck;
 

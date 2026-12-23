@@ -726,11 +726,12 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 */
 	adjust_score(target, mod) {
 		const score_name = target.attr('name');
-		const score = this.get_score(score_name, []);
+		// Use the saved value, since the displayed one may include modifiers
+		const score = Number(foundry.utils.getProperty(this.actor._source, score_name)) || 0;
 
 		// Make the adjustment
 		const update_obj = {};
-		update_obj[score_name] = score + mod;
+		update_obj[score_name] = score_name.endsWith('luck.max') ? Math.max(score + mod, 0) : score + mod;
 		this.actor.update(update_obj);
 	}
 
