@@ -1,4 +1,4 @@
-import { localize_image, run_in_order, saga_machine_path, system_setting } from "../system/utils.js";
+import { run_in_order, saga_machine_path, system_setting } from "../system/utils.js";
 
 /**
  * Put the standard Saga Machine consequences in the formated expected for Foundry status effects
@@ -97,7 +97,7 @@ function copy_data(source) {
     // Standard consequences from the system's compendiums use the same image as their status
     const status = source.pack && game.packs.get(source.pack)?.metadata.packageType === 'system' &&
         CONFIG.statusEffects.find(e => e.name === source.name);
-    data.img = status ? status.img : localize_image(data.img);
+    if (status) data.img = status.img;
 
     data.system.rank ||= 1;
     return data;

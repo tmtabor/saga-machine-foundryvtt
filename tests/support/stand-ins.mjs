@@ -3,7 +3,9 @@
  *
  * Import this before importing any modules. Anything that depends on how Foundry behaves belongs in tests/e2e instead.
  */
-class Document {}
+class Document {
+    static migrateData(source) { return source; }
+}
 
 Object.assign(globalThis, {
     Actor: class extends Document {}, Item: class extends Document {}, ActiveEffect: class extends Document {},

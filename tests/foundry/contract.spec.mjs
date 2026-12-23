@@ -19,7 +19,7 @@ const CLASSES = {
     },
     'foundry.documents.Item': {
         ours: 'CONFIG.Item.documentClass',
-        overrides: ['prepareDerivedData', '_preCreate']
+        overrides: ['static migrateData', 'prepareDerivedData', '_preCreate']
     },
     'foundry.documents.ActiveEffect': {
         ours: 'CONFIG.ActiveEffect.documentClass',

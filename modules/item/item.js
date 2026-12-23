@@ -6,6 +6,17 @@ import { Effect } from "../game/damage.js";
  */
 export class SagaMachineItem extends Item {
     /**
+     * Point images from the compendiums at the running system, however the item is loaded: opened, copied or dragged
+     *
+     * @inheritdoc
+     * @override
+     */
+    static migrateData(source, options) {
+        if (source.img) source.img = localize_image(source.img);
+        return super.migrateData(source, options);
+    }
+
+    /**
      * @inheritdoc
      * @override
      */
@@ -33,9 +44,6 @@ export class SagaMachineItem extends Item {
     async _preCreate(data, options, user) {
         const allowed = await super._preCreate(data, options, user);
         if (allowed === false) return false;
-
-        // Items copied from the compendiums need their images to point at this system
-        if (this.img !== localize_image(this.img)) this.updateSource({'img': localize_image(this.img)});
 
         // Set new default icons
         const custom_icons = ['skill', 'trait', 'origin', 'path', 'ambition', 'consequence', 'action'];
