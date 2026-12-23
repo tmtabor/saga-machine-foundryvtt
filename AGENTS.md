@@ -7,6 +7,7 @@ Saga Machine Unified is a game system for [Foundry Virtual Tabletop](https://fou
 - **Foundry loads `dist/`, not `modules/`.** After changing `modules/`, run `npm run build`, delete `.parcel-cache`, and commit `dist/` with your change.
 - **Test every change.** Run `npm test` and the browser tests for the area. Run `npm run test:all` before merging into `main`.
 - **Every bug fix needs a test that fails without the fix**, and new features need tests too.
+- **Add every change that players, GMs or developers would notice to [CHANGELOG.md](CHANGELOG.md)**, in the same commit. Put it under the unreleased version at the top, as Added, Changed or Fixed, and describe what people will see rather than the code. Leave out tests, plans and internal changes.
 - **This repo is public.** Never commit a Foundry license, real campaign data, or text from the rulebooks.
 - **Don't touch the normal Foundry data folder**, where people keep their real worlds. The tests make their own.
 
