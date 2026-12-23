@@ -3,7 +3,7 @@ import { Test } from "../game/tests.js";
 import { find_consequence } from "../game/consequences.js";
 import { median, run_in_order, system_setting } from "../system/utils.js";
 import { Effect, WoundFactory } from "../game/damage.js";
-import { ModifierSet } from "../game/modifiers.js";
+import { apply_modifiers, ModifierSet } from "../game/modifiers.js";
 import { ActionHelper } from "../item/item";
 
 /**
@@ -101,8 +101,7 @@ export class SagaMachineActor extends Actor {
     calculate_score(name, stats, other_modifiers={}) {
         const base = Array.isArray(stats) ? median(stats) : stats;
         const mods = this.total_modifiers({base_score: name, ...other_modifiers});
-        const percent = 1 + (mods.percent / 100);
-        return Math.floor(((base + mods.modifier) * percent) / (mods.divide || 1));
+        return apply_modifiers(base, mods);
     }
 
     /**
@@ -431,7 +430,7 @@ export class SagaMachineActor extends Actor {
      *
      * @param {{base_score: string, stat: string|null, score: string|null, tn: string|number, boons: number,
      *     banes: number, modifier: number, divide: number, percent: number}} dataset
-     * @returns {{modifier: number, divide: number, percent: number, boons: number, banes: number, tags: string[]}}
+     * @returns {{modifier: number, divide: number, percents: number[], boons: number, banes: number, tags: string[]}}
      */
     total_modifiers(dataset) {
         return ModifierSet.total_modifiers(this.modifiers(dataset));
@@ -560,14 +559,14 @@ export class CharacterHelper {
         // Fatigue
         actor.system.scores.health.fatigue = CharacterHelper.fatigue(actor);
 
-        // Move
+        // Move, which is never reduced below 1
         if (!actor.system.scores.move.custom)
-            actor.system.scores.move.value = actor.calculate_score('move',
+            actor.system.scores.move.value = Math.max(1, actor.calculate_score('move',
                 [actor.system.stats.speed.value, actor.system.stats.endurance.value, actor.system.stats.determination.value],
                 {
                     modifier: actor.system.scores.armor.properties['Bulky'] * -1 || 0,
                     divide: actor.system.scores.health.fatigue && actor.system.scores.health.value >= actor.system.scores.health.max ? 2 : 1 // Handle Fatigue consequence's effect on Move
-                });
+                }));
 
         // Encumbrance threshold
         if (!actor.system.scores.encumbrance.custom)

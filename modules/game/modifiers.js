@@ -1,6 +1,29 @@
 import { system_setting } from "../system/utils.js";
 
 /**
+ * Apply modifiers to the base value of a score, rounding down after each step:
+ *
+ * 1. Add the flat modifier
+ * 2. Apply multipliers that are not whole numbers, such as Toughness
+ * 3. Apply whole multipliers, such as those from Size, Swift and Unstoppable
+ * 4. Divide
+ *
+ * Each percentage is its own multiplier, so two of +100% give x4.
+ *
+ * @param {number} base
+ * @param {{modifier: number|undefined, percents: number[]|undefined, divide: number|undefined}} modifiers
+ * @return {number}
+ */
+export function apply_modifiers(base, {modifier = 0, percents = [], divide = 1}) {
+    const is_whole = percent => percent % 100 === 0;
+    const ordered = [...percents.filter(p => !is_whole(p)), ...percents.filter(is_whole)];
+
+    // Multiplying before dividing by 100 keeps fractions such as 1.1 from causing floating point errors
+    const multiplied = ordered.reduce((value, percent) => Math.floor(value * (100 + percent) / 100), base + modifier);
+    return Math.floor(multiplied / (divide || 1));
+}
+
+/**
  * Object representing a set of modifiers for a score or test
  */
 export class ModifierSet {
@@ -143,15 +166,17 @@ export class ModifierSet {
     /**
      * Total all modifiers from the given list of modifier sets
      *
+     * Percentages are listed instead of totaled, since each one is a separate multiplier (see apply_modifiers())
+     *
      * @param {{modifier: number, divide: number, percent: number, boons: number, banes: number, stress_boons: number, tags: string[]}[]} mods_list
-     * @return {{modifier: number, divide: number, percent: number, boons: number, banes: number, stress_boons: number, tags: string[]}}
+     * @return {{modifier: number, divide: number, percents: number[], boons: number, banes: number, stress_boons: number, tags: string[]}}
      */
     static total_modifiers(mods_list) {
         let boons = 0;
         let banes = 0;
         let modifier = 0;
         let divide = 1;
-        let percent = 0;
+        let percents = [];
         let stress_boons = 0;
         let tags = [];
 
@@ -160,13 +185,13 @@ export class ModifierSet {
             boons += m.boons || 0;
             banes += m.banes || 0;
             modifier += m.modifier || 0;
-            divide *= m.divide || 0;
-            percent += m.percent || 0;
+            divide *= m.divide || 1;
+            if (m.percent) percents.push(m.percent);
             stress_boons += m.stress_boons || 0;
             if (!!m.name) tags.push(m.name);
         });
 
-        return { boons: boons, banes: banes, modifier: modifier, divide: divide, percent: percent, stress_boons: stress_boons, tags: tags };
+        return { boons: boons, banes: banes, modifier: modifier, divide: divide, percents: percents, stress_boons: stress_boons, tags: tags };
     }
 
     /**

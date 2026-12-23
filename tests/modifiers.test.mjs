@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The least that modifiers.js needs from Foundry
 globalThis.game = { settings: { get: () => false }, system: { id: 'saga-machine' } };
-const { ModifierSet } = await import('../modules/game/modifiers.js');
+const { apply_modifiers, ModifierSet } = await import('../modules/game/modifiers.js');
 
 const parse = (...raw) => ModifierSet.parse(raw);
 const total = (...raw) => ModifierSet.total_modifiers(parse(...raw));
@@ -29,3 +29,27 @@ test('no modifiers', () => {
 });
 
 test('halving on its own', () => assert.equal(total('divide=2').divide, 2));
+
+test('calculates scores', async t => {
+    const cases = [
+        [6, ['divide=2'], 3],
+        [6, ['divide=2', 'modifier=1'], 3],
+        [6, ['divide=2', 'modifier=-2'], 2],
+        [7, ['divide=2', 'divide=2'], 1],
+        [16, ['percent=50'], 24],
+        [16, ['percent=100', 'modifier=-4'], 24],
+        // Printed stat blocks, from the plan
+        [8, ['modifier=-1', 'percent=50', 'percent=100'], 20],
+        [13, ['percent=50', 'percent=100'], 38],
+        [13, ['percent=100', 'percent=50'], 38],
+        [12, ['percent=50', 'percent=100'], 36],
+        [16, ['percent=100', 'percent=100'], 64],
+        [24, ['percent=150', 'percent=100'], 120],
+        [28, ['percent=100', 'percent=100'], 112],
+        [5, ['percent=100', 'modifier=-2'], 6],     // Cat's Move
+        [6, ['percent=100', 'modifier=1'], 14],     // Tiger's Move
+        [7, ['divide=2'], 3]                        // Cat's Health
+    ];
+    for (const [base, raw, expected] of cases)
+        await t.test(`${base} with ${raw.join(', ')} is ${expected}`, () => assert.equal(apply_modifiers(base, total(...raw)), expected));
+});
