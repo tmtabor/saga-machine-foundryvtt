@@ -10,7 +10,7 @@ Each ticket below can be handed to a separate agent, along with everything above
 |---|---|---|
 | A | `@rank` and stat variables in item effects are never resolved in Foundry v14, so a rank 2 trait acts like rank 1 | Read from the v14.367 source. Not yet seen in a running world |
 | B | Any other modifier cancels halving. Move 6 with Prone and Fleet of Foot gives 7 instead of 3 | Reproduced by running `modifiers.js` |
-| C | Flat bonuses are always added before percentages. The rulebook's Lasting Perseverance example gives 50 Health instead of 41 | Reproduced |
+| C | Separate multipliers are added together instead of multiplied. Size +2 with Unstoppable gives ×3 Health instead of ×4, so Charlie from *The Genesis Door* would have 84 instead of 112 | Read from the code |
 | D | Move can drop below 1 from Bulky or Crippled | Read from the code |
 | E | `system.modifiers.scores.luck` exists, but nothing reads it | Read from the code |
 | F | Nothing supports "Armor 2 when unarmored" (Iron Hide) or "ignore 2 ranks of Bulky" (Armored Mobility) | Read from the code |
@@ -22,12 +22,31 @@ From the *Saga Machine Unified* packet:
 
 - Always round down.
 - **Toughness:** +50% of normal Health per rank, up to 3 ranks.
-- **Lasting Perseverance:** add Determination to Health. Example: Strength 9, Endurance 7, Toughness 2 and Determination 9 gives (16 × 2) + 9 = **41**.
-- **Frail:** -4 Health, applied after percentages like Lasting Perseverance. **Lucky:** +1 Luck per rank, up to 5. **Unlucky:** -1 Luck.
+- **Frail:** -4 Health, applied like any other flat modifier. **Lucky:** +1 Luck per rank, up to 5. **Unlucky:** -1 Luck.
 - **Fleet of Foot:** +1 Move per rank. **Crippled:** -2 Move (min 1). **Prone:** halves Move.
 - **Bulky X:** a bane on Athletics and Speed tests, and -X Move (min 1).
 - **Iron Hide:** "When unarmored, you may treat your skin as having Armor 2." It gives nothing while any armor is worn, even Armor 1.
 - **Armored Mobility:** ignore up to two ranks of your armor's Bulky property.
+
+### Order of modifiers
+
+The books never state an order, but their stat blocks show one:
+
+1. Add all flat modifiers, including Size ±1 and Frail, to the base.
+2. Apply Toughness. Its ranks add together (+50% each), then multiply. Round down.
+3. Apply each doubling, tripling or halving separately. They multiply together. Round down.
+
+| Character | Str + End | Modifiers | Printed Health |
+|---|---|---|---|
+| Hans of the Modin (*What Lies Beneath*) | 8 | Size -1, Toughness, Villain (×2) | 20 |
+| Nudoon Hardak (*What Lies Beneath*) | 13 | Toughness, Villain | 38 |
+| Baron Kaluhn (*Strange Bedfellows*) | 12 | Toughness, Villain | 36 |
+| Krensch Deeb (*Strange Bedfellows*) | 16 | Toughness 2, Villain | 64 |
+| Supreme Priestess Itoe (*What Lies Beneath*) | 24 | Toughness 3, Villain | 120 |
+| Corpse glom (*Tainted Gold*) | 23 | Size +2, Villain | 92 |
+| Charlie (*The Genesis Door*) | 28 | Size +2, Unstoppable | 112 |
+
+No character found in the books checked has both Toughness and Size ±2 or more. Multiplying them is inferred from the rows above.
 
 ## Context
 
@@ -76,14 +95,14 @@ These existing effects must give the same results after every ticket:
 | Unstoppable (`sos2e-core`) | `scores.health` | `percent=100` |
 | Size (`sos2e-core`) | `scores.health`, `scores.move`, `scores.defense`, `other.attack` | `modifier=±N`, `percent=100` or `divide=2` |
 
-Fixing problem B will correctly change scores that combine halving with another modifier. That is the only expected difference.
+Fixing problems B and C will correctly change scores that combine halving with another modifier, or that have two multipliers. Those, and the minimum Move from problem D, are the only expected differences.
 
 ## Tickets
 
 | # | Ticket | Needs |
 |---|---|---|
 | 1 | Test runner | - |
-| 2 | Score math: halving, `bonus` and minimum Move | 1 |
+| 2 | Score math: halving, separate multipliers and minimum Move | 1 |
 | 3 | Resolve variables in item effects | 2 |
 | 4 | Luck modifiers | 2 |
 | 5 | Unarmored armor and reduced Bulky | 2 |
@@ -95,20 +114,20 @@ Tickets 2-5 all edit `actor.js`. Merge them one at a time.
 #### 1. Test runner
 
 1. Add `"test": "node --test"` to `package.json`. Add no dependencies. If ticket 1 of `MULTI_MECHANIC_SUPPORT.md` has already done this, skip to step 2.
-2. Create `test/modifiers.test.mjs`. `modifiers.js` can be imported in Node if a minimal global is set first: `globalThis.game = { settings: { get: () => false }, system: { id: 'saga-machine' } }`.
+2. Create `tests/modifiers.test.mjs`. `modifiers.js` can be imported in Node if a minimal global is set first: `globalThis.game = { settings: { get: () => false }, system: { id: 'saga-machine' } }`.
 3. Cover today's correct behavior: parsing, boons, banes, modifiers, percent, and `divide=2` alone.
 
 Node warns that `package.json` has no `"type"`. That is harmless. Do not add `"type": "module"` unless the Parcel build is shown to still work.
 
 **Done when:** `npm test` passes and `npm run build` still works.
 
-#### 2. Score math: halving, `bonus` and minimum Move
+#### 2. Score math: halving, separate multipliers and minimum Move
 
 Problems B, C and D.
 
 1. In `total_modifiers()`, `divide *= m.divide || 0` makes the total 0 whenever any modifier has no `divide`. Treat a missing `divide` as 1.
-2. Add a `bonus` parameter: a flat amount added **after** percentages. Include it in the constructor, `json()`, `parse()` and `total_modifiers()`.
-3. Move the formula out of `calculate_score()` into a pure function that can be tested: `floor(((base + modifier) * (1 + percent / 100) + bonus) / divide)`.
+2. Treat each modifier's `percent` as its own multiplier, and multiply them together instead of adding them. A ranked trait is one modifier, so Toughness 2 (`percent=50*@rank`) is still ×2.
+3. Move the formula out of `calculate_score()` into a pure function that can be tested. Follow "Order of modifiers": add the flat modifiers, apply multipliers that are not whole numbers (Toughness), then whole ones, then divide. Round down after each step, and use whole-number math to avoid floating-point errors.
 4. For characters, calculated Move is never below 1. Scores in custom mode are left alone.
 
 **Done when** these pass as unit tests:
@@ -119,11 +138,12 @@ Problems B, C and D.
 | 6 | `divide=2`, `modifier=1` | 3 |
 | 6 | `divide=2`, `modifier=-2` (Fatigue in Bulky 2 armor) | 2 |
 | 16 | `percent=50` | 24 |
-| 16 | `percent=100`, `bonus=9` | 41 |
-| 16 | `percent=100`, `bonus=-4` | 28 |
+| 8 | `modifier=-1`, `percent=50`, `percent=100` | 20 |
+| 13 | `percent=50`, `percent=100` (in either order) | 38 |
+| 24 | `percent=150`, `percent=100` | 120 |
+| 28 | `percent=100`, `percent=100` | 112 |
+| 16 | `percent=100`, `modifier=-4` | 24 |
 | 2 (Move) | `modifier=-2` | 1 |
-
-The existing `modifier` parameter still applies before percentages.
 
 #### 3. Resolve variables in item effects
 
@@ -148,7 +168,7 @@ Problem A. **First reproduce it** in a v14 world: give a character a rank 2 trai
 
 Problem E. `scores.luck.max` is starting Luck. It is typed in rather than calculated.
 
-1. For characters, set the prepared `luck.max` to the saved value plus modifiers from `system.modifiers.scores.luck`, with a minimum of 0. Skip this in custom mode, like the other scores. Use the function from ticket 2.
+1. For characters, set the prepared `luck.max` to the saved value plus modifiers from `system.modifiers.scores.luck`, with a minimum of 0. Do this even in custom mode: Luck's box is always unlocked, and nothing on the sheet shows that its custom mode is on. Use the function from ticket 2.
 2. `adjust_score()` must read the saved value (`actor._source`), or each click would save the bonus permanently. It is also used for other secondary scores, so check those still work.
 3. `CharacterHelper.luck_cost()` must also use the saved value. Otherwise, with the `luck_exp` setting on, Lucky would be paid for twice.
 4. Current Luck (`luck.value`) is not changed automatically.
@@ -182,10 +202,11 @@ Problem G. `Test.lookup_skill()` in `tests.js` finds the name with `this.skill.s
 4. In a `sos2e` world with `sos2e-core`, compare foes that have Size, Swift or Unstoppable before and after. See "Must not change".
 5. Do not bump versions or publish.
 
-**Done when:** both systems load without console errors, and any changed foe scores are listed and explained by problem B or D.
+**Done when:** both systems load without console errors, and any changed foe scores are listed and explained by problem B, C or D.
 
 ## Out of scope
 
+- Lasting Perseverance. Its example adds Determination after Toughness's doubling, unlike every other flat modifier, so it needs its own solution later. `SM_CORE.md` still expects a `bonus` parameter for it and Frail.
 - AP. The system does not track it, so traits such as Lightning Speed and Slow stay as text.
 - Calculating Lifestyle from Status, Wealthy or Poor.
 - Optional boons in the test dialog. Situational traits use actions instead.
