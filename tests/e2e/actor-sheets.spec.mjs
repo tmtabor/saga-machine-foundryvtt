@@ -143,6 +143,9 @@ test.describe('character', () => {
         await expect(move).toBeDisabled();
         await toggle(sheet);
         await expect(move).toBeEnabled();
+        // The field can be used right away, but the sheet is drawn again once this is saved
+        await expect.poll(() => get(gm, uuid, 'system.scores.move.custom', true)).toBe(true);
+        await settle(gm);
         await edit_fields(gm, sheet, uuid, { 'system.scores.move.value': 9, 'system.stats.speed.value': 8,
             'system.stats.endurance.value': 8 });
         await expect(field(sheet, 'Health')).toHaveValue('13');
