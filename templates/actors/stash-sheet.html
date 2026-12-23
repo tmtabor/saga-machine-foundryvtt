@@ -1,6 +1,6 @@
 <form class="{{cssClass}} stash-sheet" autocomplete="off">
     <header>
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" />
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" />
 
         <div class="top-right">
             <h1 class="stash-name"><input name="name" type="text" value="{{ data.name }}" placeholder="Name"/></h1>
@@ -16,15 +16,15 @@
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <a class="item" data-tab="basics">Inventory</a>
-        <a class="item" data-tab="description">Description</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="basics">Inventory</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="description">Description</a>
     </nav>
 
     {{!-- Sheet Body --}}
     <section class="sheet-body">
         <div class="tab basics" data-group="primary" data-tab="basics">
             <div class="grid grid-4col">
-                <button class="distribute-money">Distribute {{ data.system.wealth.money_label }}</button>
+                <button type="button" class="distribute-money">Distribute {{ data.system.wealth.money_label }}</button>
                 <div></div>
                 <label class="item-label right" for="system.wealth.money">{{ data.system.wealth.money_label }}</label>
                 <input class="money-input" type="number" name="system.wealth.money" value="{{ data.system.wealth.money }}" step="1" />
@@ -33,7 +33,7 @@
             <h3>Equipment</h3>
             {{#each data.system.equipment_groups as |items|}}
                 <ol class="items-list item-group" data-id="{{items.container.id}}" data-name="{{items.name}}" data-encumbrance="{{items.encumbrance}}" data-max="{{items.max}}">
-                    <li class="item flexrow items-header" {{#if items.container }}data-id="{{items.container.id}}" data-type="Item" data-uuid="{{items.container.uuid}}"{{/if}}">
+                    <li class="item flexrow items-header" {{#if items.container }}data-id="{{items.container.id}}" data-type="Item" data-uuid="{{items.container.uuid}}"{{/if}}>
                         <div class="item-name">{{ items.name }}{{#if items.container }} ({{ items.encumbrance }}/{{ items.max }}){{/if}}</div>
                         <div class="item-name">{{#if items.container }}{{ items.container.system.properties }}{{else}}Properties{{/if}}</div>
                         <div class="item-prop-expanded">Availability</div>
@@ -94,7 +94,7 @@
         </div>
 
         <div class="tab description" data-group="primary" data-tab="description">
-            {{editor data.system.notes target="system.notes" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.notes"}}
         </div>
     </section>
 </form>

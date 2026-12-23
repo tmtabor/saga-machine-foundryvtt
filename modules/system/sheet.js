@@ -22,6 +22,20 @@ function rich_text(name, { data: { root } }) {
 }
 
 /**
+ * Show or hide an element, by sliding it open or closed
+ *
+ * @param {HTMLElement} element
+ * @param {boolean} open
+ */
+export function slide(element, open) {
+    for (const animation of element.getAnimations()) animation.cancel();
+    element.style.display = 'block';
+    const steps = [{ height: 0, overflow: 'hidden' }, { height: `${element.offsetHeight}px`, overflow: 'hidden' }];
+    const animation = element.animate(open ? steps : steps.reverse(), 200);
+    if (!open) animation.onfinish = () => element.style.display = 'none';
+}
+
+/**
  * What the sheets of actors and items have in common
  *
  * A sheet's template is a single <form>. It is given a copy of the document's data in "data", so subclasses can add

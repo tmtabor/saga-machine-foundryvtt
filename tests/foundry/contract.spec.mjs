@@ -42,9 +42,9 @@ const CLASSES = {
         ours: 'CONFIG.ui.combat',
         overrides: ['_getEntryContextOptions', '_onRender', '_attachFrameListeners']
     },
-    'foundry.appv1.sheets.ActorSheet': {
+    'foundry.applications.sheets.ActorSheetV2': {
         ours: 'CONFIG.Actor.sheetClasses',
-        overrides: ['id', 'template', 'getData', 'activateListeners', '_onDragStart', 'static defaultOptions']
+        overrides: [...SHEET_OVERRIDES, '_dragDrop', '_canDragStart', '_onDragStart', '_onDropFolder']
     },
     'foundry.applications.sheets.ItemSheetV2': {
         ours: 'CONFIG.Item.sheetClasses',
@@ -60,7 +60,9 @@ const FUNCTIONS = [
     'foundry.applications.elements.HTMLProseMirrorElement.create',
     'foundry.applications.handlebars.getTemplate',
     'foundry.applications.handlebars.renderTemplate',
-    'foundry.applications.ux.ContextMenu.create',
+    'foundry.applications.ux.ContextMenu.implementation',
+    'foundry.applications.ux.DragDrop.implementation',
+    'foundry.applications.ux.TextEditor.implementation.getDragEventData',
     'foundry.applications.ux.TextEditor.implementation.enrichHTML',
     'foundry.dice.terms.Die',
     'foundry.dice.terms.Die.prototype.mapRandomFace',
@@ -81,6 +83,7 @@ const FUNCTIONS = [
     'foundry.utils.deepClone',
     'foundry.utils.escapeHTML',
     'foundry.utils.expandObject',
+    'foundry.utils.flattenObject',
     'foundry.utils.getProperty',
     'foundry.utils.getRoute',
     'foundry.utils.mergeObject',

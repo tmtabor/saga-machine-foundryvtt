@@ -660,7 +660,7 @@ export async function test_dialog(dataset, callback=null) {
 
     const dialog_content = await foundry.applications.handlebars.renderTemplate(
         `${saga_machine_path()}/templates/apps/test-dialog.html`,
-        {actor: { ...actor.sheet.getData().data }, STAT_OPTIONS: STAT_OPTIONS, SCORE_OPTIONS: score_options, ...dataset});
+        {skills: actor.items.filter(i => i.type === 'skill').sort((a, b) => a.name > b.name ? 1 : -1), STAT_OPTIONS: STAT_OPTIONS, SCORE_OPTIONS: score_options, ...dataset});
 
     new Dialog({
         title: "Make Test",

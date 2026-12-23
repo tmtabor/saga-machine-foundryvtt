@@ -26,5 +26,5 @@
             </li>
         </ol>
     </div>
-    <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" height="100" width="100"/>
+    <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" height="100" width="100"/>
 </header>

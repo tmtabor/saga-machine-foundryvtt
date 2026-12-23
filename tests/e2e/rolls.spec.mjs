@@ -167,7 +167,7 @@ test.describe('attacks', () => {
 
         // Armor 3 with Pierce 1 stops 2
         await gm.evaluate(uuid => { fromUuidSync(uuid).object.control(); }, target);
-        await gm.evaluate(() => Promise.all(Object.values(ui.windows).map(w => w.close())));
+        await gm.evaluate(() => Promise.all([...foundry.applications.instances.values()].filter(w => w.document).map(w => w.close())));
         await choose_from_menu(gm, card, 'Apply Damage');
         await expect.poll(async () => (await conditions(gm, goon)).consequences).toEqual(['Wound 3']);
     });

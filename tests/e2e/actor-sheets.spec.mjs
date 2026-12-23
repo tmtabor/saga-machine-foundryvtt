@@ -297,4 +297,79 @@ test.describe('vehicle', () => {
         await saved.locator('img.crewman').click();
         await expect(window_titled(gm, 'Alice')).toBeVisible();
     });
+
+    test('positions can only be changed while unlocked', async ({ gm }) => {
+        const { uuid, sheet } = await open_actor(gm, { name: 'Truck', type: 'vehicle',
+            system: { scores: { crew: { positions: [{ position: 'Medic', character: '' }] } } } });
+        const position = sheet.locator('.position [name=position]');
+        await expect(position).toBeDisabled();
+        await expect(sheet.locator('.position-create')).toBeHidden();
+        await expect(sheet.locator('.position .rollable')).toHaveCount(2);
+
+        // Stays unlocked after a change
+        await sheet.locator('.lock-toggle').click();
+        await position.selectOption('Captain');
+        await expect.poll(() => get(gm, uuid, 'system.scores.crew.positions.0.position')).toBe('Captain');
+        await settle(gm);
+        await expect(position).toBeEnabled();
+        await sheet.locator('.position-delete').click();
+        await expect.poll(() => get(gm, uuid, 'system.scores.crew.positions.length')).toBe(0);
+        await sheet.locator('.lock-toggle').click();
+        await expect(sheet.locator('.position-create')).toBeHidden();
+    });
+});
+
+test.describe('every sheet', () => {
+    test('clicking a name shows and hides the description', async ({ gm }) => {
+        const items = ['Brave', 'Calm'].map(name => trait(name, {}, { ranked: false, description: `<p>About ${name}</p>` }));
+        const { sheet } = await open_actor(gm, { items });
+        await item_row(sheet, 'Brave').locator('.expandable').click();
+        await expect(sheet.getByText('About Brave')).toBeVisible();
+        await item_row(sheet, 'Brave').locator('.expandable').click();
+        await expect(sheet.getByText('About Brave')).toBeHidden();
+
+        // NPC sheets show one at a time
+        const npc = await open_actor(gm, { name: 'Goon', system: { npc: true }, items });
+        await npc.sheet.locator('.expandable', { hasText: 'Brave' }).click();
+        await expect(npc.sheet.getByText('About Brave')).toBeVisible();
+        await npc.sheet.locator('.expandable', { hasText: 'Calm' }).click();
+        await expect(npc.sheet.getByText('About Calm')).toBeVisible();
+        await expect(npc.sheet.getByText('About Brave')).toBeHidden();
+    });
+
+    test('a folder of items can be dropped on it', async ({ gm }) => {
+        await gm.evaluate(async () => {
+            const folder = await Folder.create({ name: 'Gear', type: 'Item' });
+            await Item.create([{ name: 'Rope', type: 'item', folder: folder.id }, { name: 'Lamp', type: 'item', folder: folder.id }]);
+        });
+        await open_sidebar(gm, 'items');
+        const { sheet } = await open_actor(gm, {});
+        await gm.locator('#items .folder-header', { hasText: 'Gear' }).dragTo(sheet.locator('.sheet-body'));
+        await open_tab(sheet, 'Inventory');
+        await expect(item_row(sheet, 'Rope')).toBeVisible();
+        await expect(item_row(sheet, 'Lamp')).toBeVisible();
+    });
+
+    test('values set by an active effect are not saved as if they were entered', async ({ gm }) => {
+        const { uuid, sheet } = await open_actor(gm, { system: { wealth: { money: 10 } } });
+        await gm.evaluate(uuid => fromUuidSync(uuid).createEmbeddedDocuments('ActiveEffect',
+            [{ name: 'Rich', changes: [{ key: 'system.wealth.money', mode: 5, value: '500' }] }]), uuid);
+        await expect.poll(() => get(gm, uuid, 'system.wealth.money')).toBe(500);
+        await settle(gm);
+        await open_tab(sheet, 'Advancement');
+        await edit_fields(gm, sheet, uuid, { 'system.experiences.total': 7 });
+        expect(await get(gm, uuid, 'system.wealth.money', true)).toBe(10);
+    });
+
+    test('someone who may only look at it cannot change it', async ({ gm, player }) => {
+        const uuid = await create_actor(gm, { ownership: { default: 2 }, items: [trait('Brave', {}, { ranked: false })] });
+        await settle(gm, player);
+        const sheet = await open_sheet(player, uuid);
+        await expect(item_row(sheet, 'Brave')).toBeVisible();
+        await expect(sheet.locator('[name=name]')).toBeDisabled();
+        await sheet.locator('.item-delete').first().click();
+        await sheet.locator('.item-create').first().click();
+        await settle(gm, player);
+        expect(await get(gm, uuid, 'items.size')).toBe(1);
+    });
 });

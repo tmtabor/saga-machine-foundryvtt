@@ -73,15 +73,15 @@
                 </li>
             </ol>
         </div>
-        <img class="profile-img" src="{{ data.img }}" data-edit="img" title="{{ data.name }}" />
+        <img class="profile-img" src="{{ data.img }}" data-edit="img"{{#if editable}} data-action="editImage"{{/if}} title="{{ data.name }}" />
     </header>
 
     {{!-- Sheet Tab Navigation --}}
     <nav class="sheet-tabs tabs" data-group="primary">
-        <a class="item" data-tab="basics">Crew</a>
-        <a class="item" data-tab="combat">Combat</a>
-        <a class="item" data-tab="inventory">Cargo</a>
-        <a class="item" data-tab="description">Description</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="basics">Crew</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="combat">Combat</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="inventory">Cargo</a>
+        <a class="item" data-action="tab" data-group="primary" data-tab="description">Description</a>
     </nav>
 
     {{!-- Sheet Body --}}
@@ -102,36 +102,39 @@
                     <div class="item-name">Position</div>
                     <div class="item-name">Actions</div>
                     <div class="item-controls">
-                        <a class="item-control position-create hidden" title="Create Position"><i class="fas fa-plus"></i> Add</a>
-                        <a class="item-control lock-toggle locked" title="Unlock"><i class="fas fa-lock"></i></a>
+                        <a class="item-control position-create{{#unless positions_unlocked}} hidden{{/unless}}" title="Create Position"><i class="fas fa-plus"></i> Add</a>
+                        <a class="item-control lock-toggle{{#unless positions_unlocked}} locked{{/unless}}" title="{{#if positions_unlocked}}Lock{{else}}Unlock{{/if}}"><i class="fas {{#if positions_unlocked}}fa-unlock{{else}}fa-lock{{/if}}"></i></a>
                     </div>
                 </li>
 
-                <li class="flexrow position position-row prototype">
-                    <h4 class="item-name character">
-                        <span class="item-img">
-                            <img class="item-img crewman" src="icons/svg/mystery-man.svg" title="Open Position" />
-                        </span>
-                        <div class="item-name character-label" title="Drag character to position">Open Position</div>
-                        <input name="character" type="hidden" value="">
-                        <a class="item-control crew-delete" title="Delete Position"><i class="fas fa-trash"></i></a>
-                    </h4>
-                    <select class="item-input item-name" name="position" disabled>
-                        <option value="Captain">Captain</option>
-                        <option value="Driver/Pilot">Driver / Pilot</option>
-                        <option value="Engineer">Engineer</option>
-                        <option value="Gunner">Gunner</option>
-                        <option value="Jammer">Jammer</option>
-                        <option value="Marine">Marine</option>
-                        <option value="Mechanic">Mechanic</option>
-                        <option value="Medic">Medic</option>
-                        <option value="Passenger">Passenger</option>
-                    </select>
-                    <div class="item-name position-actions"></div>
-                    <div class="item-controls">
-                        <a class="item-control position-delete hidden" title="Delete Position"><i class="fas fa-trash"></i></a>
-                    </div>
-                </li>
+                {{#each data.system.scores.crew.positions as |position|}}
+                    <li class="flexrow position position-row">
+                        <h4 class="item-name character{{#if position.character}} filled{{/if}}">
+                            <span class="item-img">
+                                <img class="item-img crewman" src="{{#if position.actor}}{{ position.actor.img }}{{else}}icons/svg/mystery-man.svg{{/if}}" title="Open Position" />
+                            </span>
+                            <div class="item-name character-label" title="Drag character to position">{{#if position.actor}}{{ position.actor.name }}{{else}}Open Position{{/if}}</div>
+                            <input name="character" type="hidden" value="{{ position.character }}">
+                            <a class="item-control crew-delete" title="Delete Position"><i class="fas fa-trash"></i></a>
+                        </h4>
+                        <select class="item-input item-name" name="position" {{#unless ../positions_unlocked}}disabled{{/unless}}>
+                            {{ selectOptions ../data.system.VEHICLE_POSITIONS selected=position.position }}
+                        </select>
+                        <div class="item-name position-actions">
+                            {{#if ../editable}}
+                                {{#each position.actions as |action|}}
+                                    <span class="item-img rollable" data-type="Test" data-stat="{{ action.stat }}" data-skill="{{ action.skill }}" data-tn="{{ action.tn }}">
+                                        <img class="item-img" src="{{system_path 'images/skills/'}}{{ action.icon }}.svg" title="{{ action.title }}">
+                                        <img class="item-img" src="{{system_path 'images/d10.svg'}}" title="{{ action.title }}">
+                                    </span>
+                                {{/each}}
+                            {{/if}}
+                        </div>
+                        <div class="item-controls">
+                            <a class="item-control position-delete{{#unless ../positions_unlocked}} hidden{{/unless}}" title="Delete Position"><i class="fas fa-trash"></i></a>
+                        </div>
+                    </li>
+                {{/each}}
             </ol>
         </div>
 
@@ -304,7 +307,7 @@
                 </select>
             </div>
             <h3>Notes</h3>
-            {{editor data.system.notes target="system.notes" engine="prosemirror" button=true owner=owner editable=editable}}
+            {{rich_text "system.notes"}}
         </div>
     </section>
 </form>

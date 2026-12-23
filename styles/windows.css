@@ -89,6 +89,24 @@
   border: 1px dashed red;
 }
 
+:where(.application.saga-machine .window-content) hr {
+  margin: 0.5em 0;
+  border: none;
+  border-top: 1px solid #b5b3a4;
+  border-bottom: 1px solid #f0f0e0;
+}
+
+/* The top of a character or vehicle */
+
+:where(.application.saga-machine .window-content) .sheet-header {
+  display: flex;
+  align-items: center;
+}
+
+:where(.application.saga-machine .window-content .sheet-header) > h1 {
+  flex: 1;
+}
+
 /* Images */
 
 :where(.application.saga-machine .window-content) img {

@@ -1,19 +1,13 @@
 import { test_dialog } from "../game/tests.js";
 import { ActionHelper, SagaMachineItem } from "../item/item.js";
 import { CharacterHelper } from "./actor.js";
+import { SagaMachineSheet, slide } from "../system/sheet.js";
 import { system_setting, saga_machine_path, load_template_partials } from "../system/utils.js";
 
 /**
- * ActorSheet context used in getData() and dependent methods.
+ * What _prepareContext() gives to the templates. "data" is a copy of the actor's data, with values for display added.
  *
- * @typedef {{cssClass: string, editable: *, document: *, data: *, limited: *, options: *, owner: *, title: *}} Context
- */
-
-/**
- * JQuery library - used by Foundry VTT
- *
- * @external JQuery
- * @link https://api.jquery.com/
+ * @typedef {{cssClass: string, editable: boolean, document: SagaMachineActor, data: object, owner: boolean}} Context
  */
 
 /**
@@ -99,108 +93,167 @@ export const VEHICLE_HANDLING = {
 };
 
 /**
- * Extend Foundry's ActorSheet with modifications to support the Saga Machine system.
- * This is a base class that's meant to be extended for specific actor types.
+ * The crew positions of a vehicle
  */
-export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
+export const VEHICLE_POSITIONS = {
+	'Captain': 'Captain',
+	'Driver/Pilot': 'Driver / Pilot',
+	'Engineer': 'Engineer',
+	'Gunner': 'Gunner',
+	'Jammer': 'Jammer',
+	'Marine': 'Marine',
+	'Mechanic': 'Mechanic',
+	'Medic': 'Medic',
+	'Passenger': 'Passenger'
+};
+
+/**
+ * The tests that each crew position has buttons for. The icon is the name of the skill, unless there is another here.
+ *
+ * @type {Object.<string, {name: string, stat: string, skill: string, tn: string|number, icon: string?, label: string?}[]>}
+ */
+const POSITION_ACTIONS = {
+	'Captain': [
+		{ name: 'Coordinate', stat: 'charisma', skill: 'Persuade', tn: 12 },
+		{ name: 'Inspire', stat: 'perception', skill: 'Empathy', tn: 12 }
+	],
+	'Driver/Pilot': [
+		{ name: 'Regain Control', stat: 'speed', skill: 'Vehicles', tn: 12 },
+		{ name: 'Evasive Actions', stat: 'speed', skill: 'Vehicles', tn: '' },
+		{ name: 'Close', stat: 'speed', skill: 'Vehicles', tn: '', label: 'Vehicles vs. Vehicles' },
+		{ name: 'Escape', stat: 'speed', skill: 'Vehicles', tn: '', label: 'Vehicles vs. Vehicles' },
+		{ name: 'On Alert', stat: 'speed', skill: 'Vehicles', tn: 12 }
+	],
+	'Engineer': [
+		{ name: 'Reroute Power', stat: 'intelligence', skill: 'Academics (Engineering)', tn: 12, icon: 'academics' },
+		{ name: 'Boost', stat: 'intelligence', skill: 'Academics (Engineering)', tn: 12, icon: 'academics' }
+	],
+	'Gunner': [
+		{ name: 'Point Defense', stat: 'dexterity', skill: 'Projectiles', tn: '', label: 'Projectiles vs. Projectiles' }
+	],
+	'Jammer': [
+		{ name: 'Jam', stat: 'intelligence', skill: 'Academics (Computing)', tn: 12, icon: 'academics' },
+		{ name: 'Unjam', stat: 'intelligence', skill: 'Academics (Computing)', tn: 12, icon: 'academics' },
+		{ name: 'Countermeasures', stat: 'intelligence', skill: 'Academics (Computing)', tn: '', icon: 'academics',
+			label: 'Academics (Computing) vs. Academics (Computing)' }
+	],
+	'Marine': [
+		{ name: 'Board', stat: 'strength', skill: 'Athletics', tn: 12 }
+	],
+	'Mechanic': [
+		{ name: 'Repair', stat: 'dexterity', skill: 'Trade (Mechanic)', tn: 10, icon: 'trade' },
+		{ name: 'Jury-rig', stat: 'dexterity', skill: 'Trade (Mechanic)', tn: 12, icon: 'trade' },
+		{ name: 'Recalibrate', stat: 'dexterity', skill: 'Trade (Mechanic)', tn: 12, icon: 'trade' }
+	],
+	'Medic': [
+		{ name: 'Treat', stat: 'dexterity', skill: 'Medicine', tn: 10, label: 'Dex/Medicine-10' },
+		{ name: 'Counsel', stat: 'perception', skill: 'Empathy', tn: 12 }
+	]
+};
+
+/**
+ * What the sheets of every type of actor have in common. Meant to be extended for specific actor types.
+ */
+export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications.sheets.ActorSheetV2) {
 
 	/**********************************
 	 * METHODS THAT SET BASIC OPTIONS *
 	 **********************************/
 
-	/**
-	 * Override the default ID to avoid issues with bundlers (like Parcel) mangling class names.
-	 * 
-	 * @override
-	 * @returns {string}
-	 */
-	get id() { return `saga-machine-actor-${this.document.uuid.replace(/\./g, "-")}`; }
+	/** @override */
+	static DEFAULT_OPTIONS = {
+		classes: ['actor'],
+		position: { width: 850, height: 650 }
+	};
+
+	/** @override */
+	static SCROLLABLE = ['.sheet-body', '.basics', '.combat', '.inventory', '.advancement'];
+
+	/** @override */
+	static RICH_TEXT = ['system.notes', 'system.gmnotes'];
 
 	/**
-	 * The default options for actor sheets
+	 * Marks the actor of a token that isn't linked
 	 *
 	 * @override
-	 * @returns {DocumentSheetOptions}
-	 * */
-	static get defaultOptions() {
-		return foundry.utils.mergeObject(super.defaultOptions, {
-			classes: ["saga-machine", "sheet", "actor"],
-			width: 850,
-			height: 650,
-			tabs: [{navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: "basics"}],
-			scrollY: [".basics", ".combat", ".inventory", ".advancement"],
-			dragDrop: [{dragSelector: ".items-list .item", dropSelector: null}]
-		});
+	 */
+	get title() {
+		return this.actor.isToken ? `[${game.i18n.localize('DOCUMENT.Token')}] ${this.actor.name}` : this.actor.name;
 	}
 
 	/**
-	 * Dynamically set the HTML template for the actor based on type
+	 * Whether the user may only see the most basic information
 	 *
-	 * @returns {string}
+	 * @return {boolean}
 	 */
-	get template() {
-		if (!game.user.isGM && this.actor.limited) return `${saga_machine_path()}/templates/actors/limited-sheet.html`;
-		else return `${saga_machine_path()}/templates/actors/${this.actor.type}-sheet.html`;
-	}
+	get is_limited() { return !game.user.isGM && this.actor.limited; }
+
+	/** @override */
+	get template() { return `templates/actors/${this.is_limited ? 'limited' : this.actor.type}-sheet.html`; }
 
 	/**********************************
 	 * METHODS THAT HANDLE SHEET DATA *
 	 **********************************/
 
 	/**
-	 * @inheritdoc
+	 * @inheritDoc
 	 * @override
-	 * @return Context
-	 * */
-	getData() {
-		const context = super.getData();
+	 * @return {Promise<Context>}
+	 */
+	async _prepareContext(options) {
+		const context = await super._prepareContext(options);
+		const { system } = context.data;
 
 		// Filter and sort all item lists for the character
-		context.data.system.ambitions = this.items(context, 'ambition', null,
-			(a, b) => a.system.type > b.system.type ? 1 : -1);
-		context.data.system.paths = this.items(context, 'path');
-		context.data.system.origins = this.items(context, 'origin');
-		context.data.system.all_skills = this.items(context, 'skill');
-		context.data.system.skill_groups = this.skills_and_traits(context.data.system.all_skills, 'General Skills');
-		context.data.system.all_traits = this.items(context, 'trait');
-		context.data.system.trait_groups = this.skills_and_traits(context.data.system.all_traits, 'General Traits', ['General Traits', 'Weaknesses']);
-		context.data.system.consequences = this.items(context, 'consequence');
-		context.data.system.equipment = this.items(context, 'item');
-		context.data.system.containers = this.items(context, 'item', i => !!i.system.container);
+		system.ambitions = this.items('ambition', null, (a, b) => a.system.type > b.system.type ? 1 : -1);
+		system.paths = this.items('path');
+		system.origins = this.items('origin');
+		system.all_skills = this.items('skill');
+		system.skill_groups = this.skills_and_traits(system.all_skills, 'General Skills');
+		system.all_traits = this.items('trait');
+		system.trait_groups = this.skills_and_traits(system.all_traits, 'General Traits', ['General Traits', 'Weaknesses']);
+		system.consequences = this.items('consequence');
+		system.equipment = this.items('item');
+		system.containers = this.items('item', i => !!i.system.container);
 
 		return context;
 	}
 
 	/**
+	 * Leave out values that are set by active effects, or else they would be saved as if the user had entered them
+	 *
+	 * @inheritDoc
+	 * @override
+	 */
+	_processFormData(event, form, form_data) {
+		for (const path of Object.keys(foundry.utils.flattenObject(this.actor.overrides))) delete form_data.object[path];
+		return super._processFormData(event, form, form_data);
+	}
+
+	/**
 	 * Get all items of the specified type, apply an optional secondary filter and sort (alphabetically by default).
 	 *
-	 * @param {Context} context - Context produced in getData()
 	 * @param {string} type - Item type (e.g. 'skill', 'trait', 'consequence')
 	 * @param {Function} [filter] - Optional filtering function
 	 * @param {Function} [sort] - Optional sorting function
 	 * @returns {SagaMachineItem[]}
 	 */
-	items(context, type, filter, sort) {
+	items(type, filter, sort) {
 		if (!filter) filter = () => true;
 		if (!sort) sort = (a, b) => a.name > b.name ? 1 : -1;
-		return context.actor.items.filter(item => item.type === type && filter(item)).sort(sort);
+		return this.actor.items.filter(item => item.type === type && filter(item)).sort(sort);
 	}
 
-		/**
+	/**
 	 * Return list of all actions provided by items or owned by the actor directly
 	 *
-	 * @param {Context} context
 	 * @returns {SagaMachineItem[]}
-
 	 */
-	gather_actions(context) {
-		const actions = this.items(context, 'action');
-		const action_items = context.actor.items.filter(item => item.system.actions?.length && !item.system.parent);
-
-		for (let item of action_items)
-			for (let action of item.system.actions)
+	gather_actions() {
+		const actions = this.items('action');
+		for (const item of this.actor.items.filter(item => item.system.actions?.length && !item.system.parent))
+			for (const action of item.system.actions)
 				actions.push(new SagaMachineItem(action, { parent: item, parentCollection: item.collection }));
-
 		return actions;
 	}
 
@@ -242,7 +295,7 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	/**
 	 * Organize inventory by item group and by container
 	 *
-	 * @param {Context} context - Context produced in getData()
+	 * @param {Context} context - From _prepareContext()
 	 * @param {string[]} [top_groups] - Item groups to display at the top, regardless of alphabetical order
 	 * @param {string} [blank] - Default group for new items or those without a specified group
 	 * @return {{name: string, container: null|string, contents: SagaMachineItem[], encumbrance: number, max:number}[]}
@@ -343,90 +396,152 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 * METHODS THAT SET SHEET INTERACTIVITY *
 	 ****************************************/
 
-	/**
-	 * @inheritdoc
-	 * @override
-	 * @param {JQuery} html
-	 * */
-	activateListeners(html) {
-		super.activateListeners(html);
+	/** @override */
+	activate_listeners(form) {
+		super.activate_listeners(form);
 
-		// Everything below here is only needed if the sheet is editable
-		if (!this.isEditable) return;
+		this.listen('.item-create', 'click', this.on_item_create);		// Item creation
+		this.listen('.item-edit', 'click', this.on_item_edit);			// Item editing
+		this.listen('.item-delete', 'click', this.on_item_delete);		// Item deletion
+		this.listen('.item-remove', 'click', this.on_item_remove);		// Remove item from container
+		this.listen('.item .item-input', 'change', this.on_item_update);		// Update item's rank or quantity
 
-		html.find('.item-create').on("click", this.on_item_create.bind(this));		// Item creation
-		html.find('.item-edit').on("click", this.on_item_edit.bind(this));			// Item editing
-		html.find('.item-delete').on("click", this.on_item_delete.bind(this));		// Item deletion
-		html.find('.item-remove').on("click", this.on_item_remove.bind(this));		// Remove item from container
-		html.find('.item-input').on("change", this.on_item_update.bind(this));		// Update item's rank or quantity
+		this.listen('.expandable', 'click', this.expand_description);	// Expand description
+		this.listen('.chatable', 'click', this.chat_description);		// Send description to chat
 
-		html.find('.expandable').on("click", this.expand_description.bind(this));	// Expand description
-		html.find('.chatable').on("click", this.chat_description.bind(this));		// Send description to chat
-
-		this.init_origins_menu(html);				// Initialize the add origin menu
-		this.attach_drag_events(html);				// Make icons draggable to hot bar, disable drag for input elements
-		this.attach_drop_events(html);				// Enable drop events for containers and groups
+		this.init_origins_menu(form);		// Initialize the add origin menu
+		this.attach_drag_events();			// Make icons draggable to hot bar, disable drag for input elements
+		this.listen('.item-group', 'drop', this.on_drop_in_group);	// Enable drop events for containers and groups
 	}
+
+	/*****************************
+	 * DRAGGING FROM AND TO HERE *
+	 *****************************/
+
+	/**
+	 * Items can be dragged from their rows, and anything can be dropped anywhere on the sheet
+	 *
+	 * @override
+	 */
+	get _dragDrop() {
+		return this.#drag_drop ??= new foundry.applications.ux.DragDrop.implementation({
+			dragSelector: '.items-list .item',
+			permissions: { dragstart: this._canDragStart.bind(this), drop: this._canDragDrop.bind(this) },
+			callbacks: { dragstart: this._onDragStart.bind(this), dragover: this._onDragOver.bind(this),
+				drop: this._onDrop.bind(this) }
+		});
+	}
+
+	#drag_drop = null;
+
+	/** @override */
+	_canDragStart() { return this.isEditable; }
 
 	/**
 	 * Attach data to drag events
 	 *
-	 * @param {Event} event
+	 * @param {DragEvent} event
 	 * @override
-	 * @private
 	 */
-	_onDragStart(event) {
-		if (event.currentTarget.dataset['type'] === 'Test') event.stopPropagation();
+	async _onDragStart(event) {
+		if ('link' in event.target.dataset) return;		// A link in a description has data of its own
+		const { dataset } = event.currentTarget;
+		if (dataset.type === 'Test') event.stopPropagation();
 
-		// Attach IDs to the dataset
-		this.attach_uuid(event.currentTarget.dataset);
-		const mod_keys = {
-			'key-alt': event.altKey,
-			'key-ctrl': event.ctrlKey,
-			'key-shift': event.shiftKey,
-			'key-meta': event.metaKey
-		};
-		event.dataTransfer.setData("text/plain", JSON.stringify({...event.currentTarget.dataset, ...mod_keys}));
-
-		super._onDragStart(event);
+		this.attach_uuid(dataset);
+		event.dataTransfer.setData("text/plain", JSON.stringify({ ...dataset, 'key-alt': event.altKey,
+			'key-ctrl': event.ctrlKey, 'key-shift': event.shiftKey, 'key-meta': event.metaKey }));
 	}
+
+	/**
+	 * Add a copy of every item in a folder
+	 *
+	 * @override
+	 */
+	async _onDropFolder(event, folder) {
+		if (!this.actor.isOwner || folder.type !== 'Item') return null;
+		const items = await Promise.all(folder.contents.map(item => item instanceof Item ? item : fromUuid(item.uuid)));
+		await this.actor.createEmbeddedDocuments('Item', items.map(item => item.toObject()));
+		return folder;
+	}
+
+	/**
+	 * Allow tests to be dragged to the hotbar, and don't drag rows when selecting the text of an input
+	 */
+	attach_drag_events() {
+		for (const element of this.form.querySelectorAll('.rollable')) element.draggable = true;
+		this.listen('.rollable', 'dragstart', this._onDragStart);
+
+		this.listen('.items-list .item', 'mousedown', event => {
+			event.currentTarget.draggable = !event.target.closest('input, select');
+		});
+		this.listen('.items-list .item', 'dragstart', event => {
+			event.stopPropagation();
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/html', '');
+		});
+	}
+
+	/**
+	 * Handle dropping an item on a container or a group of items
+	 *
+	 * @param {DragEvent} event
+	 * @return {Promise<void>}
+	 */
+	async on_drop_in_group(event) {
+		const { id: container_id, encumbrance, max } = event.currentTarget.dataset;
+		const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+		if (!data?.uuid || data.type !== 'Item') return;
+
+		// Get the item being dropped, ignoring those that don't belong to this actor, since Foundry copies them over
+		const drop_item = await fromUuid(data.uuid);
+		if (drop_item?.type !== 'item' || drop_item.parent?.uuid !== this.actor.uuid) return;
+
+		// If dropped on a loose item group, remove the item from its container
+		if (!container_id) {
+			if (drop_item.system.parent) await drop_item.update({ 'system.parent': null });
+			return;
+		}
+
+		// Do nothing if the item is already in this container, or is the container itself
+		if (drop_item.system.parent === container_id || drop_item.id === container_id) return;
+
+		// Add the item to the container if it fits, otherwise leave it where it is
+		if (drop_item.system.container_encumbrance + Number(encumbrance) <= Number(max))
+			await drop_item.update({ 'system.parent': container_id });
+	}
+
+	/******************************
+	 * METHODS THAT HANDLE ITEMS  *
+	 ******************************/
+
+	/**
+	 * Find the item in the row that was clicked or changed
+	 *
+	 * @param {Event} event
+	 * @return {SagaMachineItem|undefined}
+	 */
+	clicked_item(event) { return this.actor.items.get(event.currentTarget.closest('.item').dataset.id); }
 
 	/**
 	 * Create a new item of the specified type
 	 *
 	 * @param {Event} event
-	 * @returns {Promise<SagaMachineItem>}
+	 * @returns {Promise<void>}
 	 */
 	async on_item_create(event) {
 		event.preventDefault();
-
-		const type = $(event.currentTarget).data("type");			// Get item type
-		const name = $(event.currentTarget).data("name");			// Get item name
-		const system = $(event.currentTarget).data("system") || {};	// Get system data
-
-		// Prepare item data
-		const itemData = {									// Prepare the item object
-			name: name ? name : `New ${type}`,
-			type: type,
-			system: system
-		};
-
-		// Finally, create the item!
-		const created = await this.actor.createEmbeddedDocuments("Item", [itemData]);
-		return created?.[0];
+		const { type, name, system } = event.currentTarget.dataset;
+		await this.actor.createEmbeddedDocuments("Item", [{ name: name || `New ${type}`, type,
+			system: system ? JSON.parse(system) : {} }]);
 	}
 
 	/**
 	 * Open the item sheet for an actor's item
 	 *
 	 * @param {Event} event
-	 * @return {Promise<void>}
 	 */
-	async on_item_edit(event) {
-		const box = $(event.currentTarget).parents(".item");
-		const item = this.actor.items.get(box.data("id"));
-		item.sheet.render({ force: true });
-	}
+	on_item_edit(event) { this.clicked_item(event)?.sheet.render({ force: true }); }
 
 	/**
 	 * Delete an item from the actor
@@ -435,18 +550,13 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 * @return {Promise<void>}
 	 */
 	async on_item_delete(event) {
-		const box = $(event.currentTarget).parents(".item");
-		const item = this.actor.items.get(box.data("id"));
-		if (!!item.system.container) {
+		const item = this.clicked_item(event);
+		if (!item) return;
+		if (item.system.container) {
 			const contained = this.actor.items.filter(i => i.type === 'item' && i.system.parent === item.id);
-			await this.actor.updateEmbeddedDocuments("Item", contained.map(i => new Object({
-				'_id': i.id,
-				'system.parent': null
-			})));
+			await this.actor.updateEmbeddedDocuments("Item", contained.map(i => ({ _id: i.id, 'system.parent': null })));
 		}
 		await item.delete();
-		if (box && box.length) box[0].style.display = 'none';
-		await this.render();
 	}
 
 	/**
@@ -455,38 +565,41 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 * @param {Event} event
 	 * @return {Promise<void>}
 	 */
-	async on_item_remove(event) {
-		const box = $(event.currentTarget).parents(".item");
-		const item = this.actor.items.get(box.data("id"));
-		const update = {_id: item.id, 'system.parent': null};
-		this.actor.updateEmbeddedDocuments("Item", [update]);
+	async on_item_remove(event) { await this.clicked_item(event)?.update({ 'system.parent': null }); }
+
+	/**
+	 * Update an item when a field in its row is changed
+	 *
+	 * @param {Event} event
+	 * @return {Promise<void>}
+	 */
+	async on_item_update(event) {
+		await this.clicked_item(event)?.update({ [event.currentTarget.dataset.name]: Number(event.currentTarget.value) });
 	}
 
-	async on_item_update(event) {
-		const box = $(event.currentTarget).parents(".item");
-		const attribute = event.currentTarget.getAttribute('data-name');
-		const update = {_id: box.data("id")};
-		update[attribute] = Number(event.currentTarget.value);
-		this.actor.updateEmbeddedDocuments("Item", [update]);
+	/**
+	 * Find the item that provides the action in the row that was clicked, and the action's place in its list
+	 *
+	 * @param {Event} event
+	 * @return {{parent: SagaMachineItem|undefined, index: number}}
+	 */
+	clicked_action(event) {
+		const { id, parentId } = event.currentTarget.closest('.item').dataset;
+		const parent = this.actor.items.get(parentId);
+		return { parent, index: ActionHelper.parent_action_index(parent, id) };
 	}
 
 	/**
 	 * Handle clicking the edit button on an action
 	 *
 	 * @param {Event} event
-	 * @return {Promise<void>}
 	 */
-	async on_action_edit(event) {
-		const box = $(event.currentTarget).parents(".item");
-		if (box.data('parent-type') === 'Actor') await this.on_item_edit(event);
-		else {
-			const parent = this.actor.items.get(box.data("parentId"));
-			const index = ActionHelper.parent_action_index(parent, box.data('id'));
-			if (index > parent.system.actions.length || index < 0) return;
-			const action = new SagaMachineItem(parent.system.actions[index],
-				{ parent: parent, parentCollection: parent.collection });
-				action.sheet.render({ force: true });
-		}
+	on_action_edit(event) {
+		if (event.currentTarget.closest('.item').dataset.parentType === 'Actor') return this.on_item_edit(event);
+		const { parent, index } = this.clicked_action(event);
+		if (index < 0) return;
+		const action = new SagaMachineItem(parent.system.actions[index], { parent, parentCollection: parent.collection });
+		action.sheet.render({ force: true });
 	}
 
 	/**
@@ -496,35 +609,26 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 * @return {Promise<void>}
 	 */
 	async on_action_delete(event) {
-		const box = $(event.currentTarget).parents(".item");
-		if (box.data('parent-type') === 'Actor') await this.on_item_delete(event);
-		else {
-			const parent = this.actor.items.get(box.data("parentId"));
-			const index = ActionHelper.parent_action_index(parent, box.data('id'));
-			parent.system.actions.splice(index, 1);
-			parent.update({ 'system.actions': parent.system.actions });
-			box.remove();
-		}
+		if (event.currentTarget.closest('.item').dataset.parentType === 'Actor') return this.on_item_delete(event);
+		const { parent, index } = this.clicked_action(event);
+		if (index < 0) return;
+		await parent.update({ 'system.actions': parent.system.actions.filter((_, i) => i !== index) });
 	}
 
 	/**
 	 * Expand the description when the name is clicked
 	 *
 	 * @param {Event} event
-	 * @return {Promise<void>}
 	 */
-	async expand_description(event) {
-		let all_descriptions = null;
-		let description = $(event.target).closest('.item').find('.item-description');	// PC sheets
-		if (!description.length) {														// NPC sheets
-			const id = $(event.target).closest('.item').data('id');
-			all_descriptions = $(event.target).closest('.items-inline').find(`.item-description`);
-			description = $(event.target).closest('.items-inline').find(`.item-description[data-id='${id}']`);
+	expand_description(event) {
+		const row = event.currentTarget.closest('.item');
+		let description = row.querySelector('.item-description');		// PC sheets
+		if (!description) {												// NPC sheets, which show one at a time
+			for (const other of row.closest('.items-inline').querySelectorAll('.item-description'))
+				if (other.dataset.id === row.dataset.id) description = other;
+				else if (other.checkVisibility()) slide(other, false);
 		}
-		if (all_descriptions)
-			for (let d of all_descriptions)
-				if (d !== description[0] && $(d).is(':visible')) $(d).slideUp(200);
-		description.slideToggle(200);
+		if (description) slide(description, !description.checkVisibility());
 	}
 
 	/**
@@ -534,9 +638,7 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 * @return {Promise<void>}
 	 */
 	async chat_description(event) {
-		const item_id = $(event.target).closest('.item').data('id');
-		if (!item_id) return;
-		const item = this.actor.items.get(item_id);
+		const item = this.clicked_item(event);
 		if (!item) return;
 
 		// Check for actions associated with the item
@@ -585,103 +687,15 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	/**
 	 * Initialize the new origin / path menu, if necessary
 	 *
-	 * @param html
+	 * @param {HTMLFormElement} form
 	 */
-	init_origins_menu(html) {
-		const origin_label = system_setting('origin_label', 'Origin');
-		const path_label = system_setting('path_label', 'Path');
-
-		const items = [
-			{
-				label: origin_label,
-				icon: `<img class="menu-img" src="${saga_machine_path()}/images/defaults/origin.svg" />`,
-				visible: true,
-				onClick: async () => {
-					await this.actor.createEmbeddedDocuments("Item", [{ name: `New ${origin_label}`, type: 'origin' }]);
-					console.log(this);
-					return true;
-				}
-			},
-			{
-				label: path_label,
-				icon: `<img class="menu-img" src="${saga_machine_path()}/images/defaults/path.svg" />`,
-				visible: true,
-				onClick: async () => {
-					await this.actor.createEmbeddedDocuments("Item", [{ name: `New ${path_label}`, type: 'path' }]);
-				}
-      		}
-		];
-
-		foundry.applications.ux.ContextMenu.create(this, html?.[0], '.origins-add', items, { eventName: 'click', jQuery: false });
-	}
-
-	/**
-	 * Attach macro drag event for hot bar, disable drag for input elements
-	 *
-	 * @param {JQuery} html
-	 */
-	attach_drag_events(html) {
-		// Drag events for macros
-		html.find('.rollable').each((i, li) => {					// Find all items on the character sheet.
-			li.setAttribute("draggable", true);		// Add draggable and dragstart listener
-			li.addEventListener("dragstart", ev => this._onDragStart(ev), false);
-		});
-
-		// Disable drag events for inputs
-		html.find('.items-list .item input, .items-list .item select').on('mousedown', function (e) {
-			e.stopPropagation();
-			$(e.target).closest('.item').attr('draggable', false);
-		});
-		html.find('.items-list .item').on('mousedown', function (e) {
-			$(e.target).attr('draggable', true);
-		}).on({
-			'dragstart': function (e) {
-				e.stopPropagation();
-				let dt = (e.originalEvent && e.originalEvent.dataTransfer) ? e.originalEvent.dataTransfer : e.dataTransfer;
-				if (dt) {
-					dt.effectAllowed = 'move';
-					dt.setData('text/html', '');
-				}
-			}
-		});
-	}
-
-	/**
-	 * Attach drop events for containers and groups
-	 *
-	 * @param {JQuery} html
-	 */
-	attach_drop_events(html) {
-		// Handle drop events for containers and item groups
-		html.find('.item-group').on('drop', async event => {
-			const group = $(event.currentTarget);
-
-			// Get the drag event data
-			let data = null;
-			try {
-				data = JSON.parse((event.dataTransfer || event.originalEvent?.dataTransfer).getData("text/plain"));
-			} catch (error) {
-			}
-			if (!data || !data.uuid || data.type !== 'Item') return;
-
-			// Get the item being dropped, ignoring those that don't belong to this actor, since Foundry copies them over
-			const drop_item = await fromUuid(data.uuid);
-			if (drop_item?.type !== 'item' || drop_item.parent?.uuid !== this.actor.uuid) return;
-
-			// If dropped on a loose item group, remove the item from its container
-			const container_id = group.data('id');
-			if (!container_id) {
-				if (drop_item.system.parent) await drop_item.update({'system.parent': null});
-				return;
-			}
-
-			// Do nothing if the item is already in this container, or is the container itself
-			if (drop_item.system.parent === container_id || drop_item.id === container_id) return;
-
-			// Add the item to the container if it fits, otherwise leave it where it is
-			if (drop_item.system.container_encumbrance + group.data('encumbrance') <= group.data('max'))
-				await drop_item.update({'system.parent': container_id});
-		});
+	init_origins_menu(form) {
+		const choices = [['origin', system_setting('origin_label', 'Origin')], ['path', system_setting('path_label', 'Path')]];
+		new foundry.applications.ux.ContextMenu.implementation(form, '.origins-add', choices.map(([type, label]) => ({
+			label,
+			icon: `<img class="menu-img" src="${saga_machine_path()}/images/defaults/${type}.svg" />`,
+			onClick: () => this.actor.createEmbeddedDocuments("Item", [{ name: `New ${label}`, type }])
+		})), { eventName: 'click', jQuery: false });
 	}
 
 	/**
@@ -692,9 +706,8 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 */
 	async on_score_toggle(event) {
 		event.preventDefault();
-		const target = $(event.target);
-		if (target.hasClass('score-secondary')) this.adjust_score(target, -1);
-		else this.toggle_custom(target);
+		if (event.target.matches('.score-secondary')) await this.adjust_score(event.target, -1);
+		else await this.toggle_custom(event.target);
 	}
 
 	/**
@@ -705,8 +718,7 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	 */
 	async on_score_increment(event) {
 		event.preventDefault();
-		const target = $(event.target);
-		if (target.hasClass('score-secondary')) this.adjust_score(target, 1);
+		if (event.target.matches('.score-secondary')) await this.adjust_score(event.target, 1);
 	}
 
 	/**
@@ -721,67 +733,33 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 	/**
 	 * Adjust the actor's score by the given value. Usually used to increment or decrement.
 	 *
-	 * @param {JQuery} target
+	 * @param {HTMLElement} target
 	 * @param {number} mod
+	 * @return {Promise<void>}
 	 */
-	adjust_score(target, mod) {
-		const score_name = target.attr('name');
+	async adjust_score(target, mod) {
+		const score_name = target.getAttribute('name');
 		// Use the saved value, since the displayed one may include modifiers
 		const score = Number(foundry.utils.getProperty(this.actor._source, score_name)) || 0;
 
 		// Make the adjustment
-		const update_obj = {};
-		update_obj[score_name] = score_name.endsWith('luck.max') ? Math.max(score + mod, 0) : score + mod;
-		this.actor.update(update_obj);
+		await this.actor.update({ [score_name]: score_name.endsWith('luck.max') ? Math.max(score + mod, 0) : score + mod });
 	}
 
 	/**
 	 * Toggle between custom mode and calculated mode for actor's score.
 	 *
-	 * @param {HTMLElement} element
+	 * @param {HTMLElement} element - The score's input, or something around it
+	 * @return {Promise<void>}
 	 */
-	toggle_custom(element) {
-		const input = element.hasClass('score-input') ? element : element.find('.score-input');
-		if (!input.length) return;
+	async toggle_custom(element) {
+		const input = element.matches('.score-input') ? element : element.querySelector('.score-input');
+		if (!input) return;
 
-		const score_name = input.attr('name');
-		const score = this.get_score(score_name, ['max', 'value', 'tn']);
-		if (!score) return; // If the score was not found, do nothing
-
-		// Toggle custom value
-		input.prop('disabled', !!score.custom);
-		const score_custom = this.get_score_custom(score_name);
-		const update_obj = {};
-		update_obj[score_custom] = !score.custom;
-		this.actor.update(update_obj);
-	}
-
-	/**
-	 * Get the score object for the actor
-	 *
-	 * @param {string} score_name
-	 * @param {string[]} ignore_array
-	 * @return {string|Actor}
-	 */
-	get_score(score_name, ignore_array) {
-		const path = score_name.split('.');
-		let pointer = this.actor;
-		for (const p of path) {
-			if (pointer && !ignore_array.includes(p)) pointer = pointer[p] ? pointer[p] : null;
-			else return pointer;
-		}
-		return pointer;
-	}
-
-	/**
-	 * Get whether this particular score has custom mode set
-	 *
-	 * @param {string} score_name
-	 * @return {string}
-	 * @private
-	 */
-	get_score_custom(score_name) {
-		return score_name.substring(0, score_name.lastIndexOf("\.")) + '.custom';
+		// Such as system.scores.move, from system.scores.move.value
+		const score_path = input.name.substring(0, input.name.lastIndexOf('.'));
+		const score = foundry.utils.getProperty(this.actor, score_path);
+		if (score) await this.actor.update({ [`${score_path}.custom`]: !score.custom });
 	}
 
 	/**
@@ -818,24 +796,15 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
  * Character sheet functionality for PCs and NPCs
  */
 export class CharacterSheet extends SagaMachineActorSheet {
-	/**
-	 * Dynamically set the HTML template for the actor based on permissions and PC/NPC
-	 *
-	 * @returns {string}
-	 * @override
-	 */
+	/** @override */
 	get template() {
-		if (!game.user.isGM && this.actor.limited) return `${saga_machine_path()}/templates/actors/limited-sheet.html`;
-		if (this.actor.is_pc()) return `${saga_machine_path()}/templates/actors/pc-sheet.html`;
-		else return `${saga_machine_path()}/templates/actors/npc-sheet.html`;
+		if (this.is_limited) return super.template;
+		return `templates/actors/${this.actor.is_pc() ? 'pc' : 'npc'}-sheet.html`;
 	}
 
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-	getData() {
-		const context = super.getData();
+	/** @override */
+	async _prepareContext(options) {
+		const context = await super._prepareContext(options);
 
 		// Add Luck label
 		context.data.system.scores.luck.label = system_setting('luck_label', 'Luck');
@@ -854,7 +823,7 @@ export class CharacterSheet extends SagaMachineActorSheet {
 		});
 
 		// Gather the list of actions
-		context.data.system.actions = this.gather_actions(context);
+		context.data.system.actions = this.gather_actions();
 		context.data.system.action_groups = this.skills_and_traits(context.data.system.actions, 'Attacks');
 
 		// Calculate health progress bar percentages
@@ -866,30 +835,24 @@ export class CharacterSheet extends SagaMachineActorSheet {
 		return context;
 	}
 
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
+	/** @override */
+	activate_listeners(form) {
+		super.activate_listeners(form);
 
-		// Everything below here is only needed if the sheet is editable
-		if (!this.isEditable) return;
+		this.listen('.rollable', 'click', this.on_test);						// Open test dialog
+		this.listen('.score', 'contextmenu', this.on_score_toggle);				// Toggle custom score mode on/off
+		this.listen('.score', 'click', this.on_score_increment);				// Increment secondary score
+		this.listen('.item-equip', 'click', this.on_item_equip);				// Item equipping
+		this.listen('.item-carry', 'click', this.on_item_carry);				// Item carrying
+		this.listen('.items-inline > .item', 'contextmenu', this.on_npc_edit);	// Open item on NPC sheet
 
-		html.find('.rollable').click(this.on_test.bind(this));						// Open test dialog
-		html.find('.score').on("contextmenu", this.on_score_toggle.bind(this));		// Toggle custom score mode on/off
-		html.find('.score').on("click", this.on_score_increment.bind(this));		// Increment secondary score
-		html.find('.item-equip').click(this.on_item_equip.bind(this));				// Item equipping
-		html.find('.item-carry').click(this.on_item_carry.bind(this));				// Item carrying
-		html.find('.items-inline > .item').on("contextmenu", this.on_npc_edit.bind(this));	// Open item on NPC sheet
+		this.listen('.defense-test', 'click', this.on_defense_test);
+		this.listen('.dodge-toggle', 'click', this.on_dodge);
+		this.listen('.parry-toggle', 'click', this.on_parry);
+		this.listen('.resist-toggle', 'click', this.on_resist);
 
-		html.find('.defense-test').on("click", this.on_defense_test.bind(this));
-		html.find('.dodge-toggle').on("click", this.on_dodge.bind(this));
-		html.find('.parry-toggle').on("click", this.on_parry.bind(this));
-		html.find('.resist-toggle').on("click", this.on_resist.bind(this));
-
-		html.find('.action-edit').on("click", this.on_action_edit.bind(this));			// Action editing
-		html.find('.action-delete').on("click", this.on_action_delete.bind(this));		// Action deletion
+		this.listen('.action-edit', 'click', this.on_action_edit);				// Action editing
+		this.listen('.action-delete', 'click', this.on_action_delete);			// Action deletion
 	}
 
 	/**
@@ -1013,7 +976,7 @@ export class CharacterSheet extends SagaMachineActorSheet {
 		// If the standard defense is set, test Defense score
 		if (!defense_id) await this.on_test(event);
 		else
-			for (let action of this.gather_actions(this))
+			for (let action of this.gather_actions())
 				if (action.id === defense_id) {
 					const dataset = {
 						type: 'Test',
@@ -1046,17 +1009,15 @@ export class CharacterSheet extends SagaMachineActorSheet {
 	}
 
 	/**
-	 * Equip or un-equip an item
+	 * Equip or un-equip an item, or the item that provides an action
 	 *
 	 * @param {Event} event
 	 * @return {Promise<void>}
 	 */
 	async on_item_equip(event) {
-		const box = $(event.currentTarget).parents(".item");
-		let item = this.actor.items.get(box.data("id"));
-		if (!item) item = this.actor.items.get(box.data("parentId"));
-		const update = {_id: item.id, 'system.equipped': !item.system.equipped};
-		this.actor.updateEmbeddedDocuments("Item", [update]);
+		const item = this.clicked_item(event) ??
+			this.actor.items.get(event.currentTarget.closest('.item').dataset.parentId);
+		await item?.update({ 'system.equipped': !item.system.equipped });
 	}
 
 	/**
@@ -1066,23 +1027,18 @@ export class CharacterSheet extends SagaMachineActorSheet {
 	 * @return {Promise<void>}
 	 */
 	async on_item_carry(event) {
-		const box = $(event.currentTarget).parents(".item");
-		const item = this.actor.items.get(box.data("id"));
-		const update = {_id: item.id, 'system.carried': !item.system.carried};
-		this.actor.updateEmbeddedDocuments("Item", [update]);
+		const item = this.clicked_item(event);
+		await item?.update({ 'system.carried': !item.system.carried });
 	}
 
 	/**
 	 * Open item dialogs on NPC sheet
 	 *
-	 * @param event
-	 * @return {Promise<void>}
+	 * @param {Event} event
 	 */
-	async on_npc_edit(event) {
+	on_npc_edit(event) {
 		event.preventDefault();
-		const box = $(event.currentTarget).closest(".item");
-		const item = this.actor.items.get(box.data("id"));
-		item.sheet.render({ force: true });
+		this.on_item_edit(event);
 	}
 }
 
@@ -1090,12 +1046,9 @@ export class CharacterSheet extends SagaMachineActorSheet {
  * Character sheet functionality for stashes and shops
  */
 export class StashSheet extends SagaMachineActorSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-	getData() {
-		const context = super.getData();
+	/** @override */
+	async _prepareContext(options) {
+		const context = await super._prepareContext(options);
 
 		// Add constant for type dropdown
 		context.data.system.STASH_TYPES = STASH_TYPES;
@@ -1113,19 +1066,17 @@ export class StashSheet extends SagaMachineActorSheet {
 		return context;
 	}
 
-	/**
-	 * @inheritDoc
-	 * @override
-	 */
-	activateListeners(html) {
-		super.activateListeners(html);
-
-		// Everything below here is only needed if the sheet is editable
-		if (!this.isEditable) return;
-
-		html.find('.distribute-money').on("click", this.distribute_money.bind(this));		// Distribute money
+	/** @override */
+	activate_listeners(form) {
+		super.activate_listeners(form);
+		this.listen('.distribute-money', 'click', this.distribute_money);
 	}
 
+	/**
+	 * Share the money evenly between the selected characters
+	 *
+	 * @return {Promise<void>}
+	 */
 	async distribute_money() {
 		const tokens = game?.canvas?.tokens?.controlled ?? [];  // Get selected tokens (none if the canvas is disabled)
 		if (!tokens.length) return ui.notifications.warn("No valid character selected.");
@@ -1153,12 +1104,12 @@ export class StashSheet extends SagaMachineActorSheet {
  * Character sheet functionality for vehicles
  */
 export class VehicleSheet extends SagaMachineActorSheet {
-	/**
-	 * @inheritdoc
-	 * @override
-	 * */
-	async getData() {
-		const context = super.getData();
+	/** Whether crew positions may be added, changed and deleted */
+	#positions_unlocked = false;
+
+	/** @override */
+	async _prepareContext(options) {
+		const context = await super._prepareContext(options);
 
 		// If this vehicle owned by the PCs?
 		context.data.system.is_pc = this.actor.hasPlayerOwner;
@@ -1166,6 +1117,8 @@ export class VehicleSheet extends SagaMachineActorSheet {
 		// Add constants for availability and handling dropdowns
 		context.data.system.VEHICLE_AVAILABILITY = VEHICLE_AVAILABILITY;
 		context.data.system.VEHICLE_HANDLING = VEHICLE_HANDLING;
+		context.data.system.VEHICLE_POSITIONS = VEHICLE_POSITIONS;
+		context.positions_unlocked = this.#positions_unlocked;
 
 		// Organize inventory
 		context.data.system.equipment_groups = this.groups_and_containers({
@@ -1175,7 +1128,7 @@ export class VehicleSheet extends SagaMachineActorSheet {
 		});
 
 		// Gather the list of actions
-		context.data.system.actions = this.gather_actions(context);
+		context.data.system.actions = this.gather_actions();
 		context.data.system.action_groups = this.skills_and_traits(context.data.system.actions, 'Attacks');
 
 		// Look up crewman uuids and create the active roster
@@ -1187,33 +1140,39 @@ export class VehicleSheet extends SagaMachineActorSheet {
 		return context;
 	}
 
+	/** @override */
+	activate_listeners(form) {
+		super.activate_listeners(form);
+
+		this.listen('.rollable', 'click', this.on_test);						// Open test dialog
+		this.listen('.score', 'contextmenu', this.on_score_toggle);				// Toggle custom score mode on/off
+		this.listen('.score', 'click', this.on_score_increment);				// Increment secondary score
+
+		// Handle positions
+		this.listen('.lock-toggle', 'click', this.toggle_lock);
+		this.listen('.position', 'drop', this.drop_crewman);
+		this.listen('.position', 'change', this.update_positions);
+		this.listen('img.crewman', 'click', this.open_crewman);
+		this.listen('.crew-delete', 'click', this.delete_crewman);
+		this.listen('.position-create', 'click', this.add_position);
+		this.listen('.position-delete', 'click', this.delete_position);
+
+		// Handle actions
+		this.listen('.action-crewman', 'change', event => event.stopPropagation());	// Isn't saved
+		this.listen('.action-edit', 'click', this.on_action_edit);				// Action editing
+		this.listen('.action-delete', 'click', this.on_action_delete);			// Action deletion
+	}
+
 	/**
+	 * Leave out the fields of crew positions, which are saved by save_positions()
+	 *
 	 * @inheritDoc
 	 * @override
 	 */
-	async activateListeners(html) {
-		super.activateListeners(html);
-		await this.draw_positions(html);
-
-		// Everything below here is only needed if the sheet is editable
-		if (!this.isEditable) return;
-
-		html.find('.rollable').click(this.on_test.bind(this));						// Open test dialog
-		html.find('.score').on("contextmenu", this.on_score_toggle.bind(this));		// Toggle custom score mode on/off
-		html.find('.score').on("click", this.on_score_increment.bind(this));		// Increment secondary score
-
-		// Handle positions
-		html.find('.position-list .lock-toggle').click(this.toggle_lock.bind(this));
-		html.find('.position-list .position-row').on("drop", this.drop_crewman.bind(this));
-		html.find('.position-list img.crewman').click(this.open_crewman.bind(this));
-		html.find('.position-list .crew-delete').click(this.delete_crewman.bind(this));
-		html.find('.position-list .position-create').click(this.add_position.bind(this));
-		html.find('.position-list .position-delete').click(this.delete_position.bind(this));
-
-		// Handle actions
-		html.find('.action-crewman').on("change", this.on_action_crewman.bind(this));	// Change crewman for action
-		html.find('.action-edit').on("click", this.on_action_edit.bind(this));			// Action editing
-		html.find('.action-delete').on("click", this.on_action_delete.bind(this));		// Action deletion
+	_processFormData(event, form, form_data) {
+		delete form_data.object.position;
+		delete form_data.object.character;
+		return super._processFormData(event, form, form_data);
 	}
 
 	/**
@@ -1237,9 +1196,8 @@ export class VehicleSheet extends SagaMachineActorSheet {
 	async on_test(event) {
 		event.preventDefault();
 
-		const box = $(event.currentTarget).closest(".item, .position");
-		const crewman = box.find("select.action-crewman, input[name=character]");
-		const crewman_uuid = crewman.val();
+		const box = event.currentTarget.closest(".item, .position");
+		const crewman_uuid = box.querySelector("select.action-crewman, input[name=character]")?.value;
 		event.currentTarget.dataset.uuid = crewman_uuid || this.actor.uuid;
 		const dataset_overrides = !!crewman_uuid ? {} : {score: 'crew', stat: null, skill: null};
 
@@ -1249,241 +1207,115 @@ export class VehicleSheet extends SagaMachineActorSheet {
 	/**
 	 * Look up all actors associated with the crew uuids and create the list of active crew members
 	 *
-	 * @param context
+	 * @param {Context} context
 	 * @return {Promise<void>}
 	 */
 	async lookup_crew(context) {
-		// Lookup actor for assigned crew positions
-		for (let position of context.data.system.scores.crew.positions)
-			if (position.character) {
-				position.actor = await fromUuid(position.character);
-				position.label = `${position.actor.name} (${position.position})`;
-			}
+		const { crew } = context.data.system.scores;
+		for (const position of crew.positions) {
+			position.actor = position.character ? await fromUuid(position.character) : null;
+			if (position.actor) position.label = `${position.actor.name} (${position.position})`;
+			position.actions = (POSITION_ACTIONS[position.position] ?? []).map(action => ({ ...action,
+				icon: action.icon ?? action.skill.toLowerCase(),
+				title: `${action.name}: ${action.label ?? `${action.skill}-${action.tn}`} test` }));
+		}
 
 		// Create the active crew roster
-		context.data.system.scores.crew.roster = context.data.system.scores.crew.positions.filter(i => i.character);
-	}
-
-	/**
-	 * Stop propgation when a new crewman is selected
-	 *
-	 * @param event
-	 */
-	on_action_crewman(event) {
-		event.preventDefault();
-		event.stopPropagation();
+		crew.roster = crew.positions.filter(position => position.actor);
 	}
 
 	/**
 	 * Handle dropping an actor onto a crew position
 	 *
-	 * @param event
+	 * @param {DragEvent} event
+	 * @return {Promise<void>}
 	 */
 	async drop_crewman(event) {
-		// Get the drag event data
-		let data = null;
-		try {
-				data = JSON.parse((event.dataTransfer || event.originalEvent?.dataTransfer)?.getData("text/plain"));
-			} catch (error) {
-			}
-			if (!data || !data.uuid || data.type !== 'Actor') return;
+		const input = event.currentTarget.querySelector('[name=character]');
+		const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+		if (!data?.uuid || data.type !== 'Actor') return;
 
-		// Get the actor being dropped
-		const drop_actor = await fromUuid(data.uuid);
-		if (drop_actor.type !== 'character') return;
-
-		// Set the crew position to the actor
-		$(event.currentTarget).closest(".position").find("input[name=character]").val(drop_actor.uuid);
-		this.update_positions(event);
+		const actor = await fromUuid(data.uuid);
+		if (actor?.type !== 'character') return;
+		input.value = actor.uuid;
+		await this.save_positions();
 	}
 
+	/**
+	 * Open the sheet of a member of the crew
+	 *
+	 * @param {Event} event
+	 * @return {Promise<void>}
+	 */
 	async open_crewman(event) {
-		const uuid = $(event.currentTarget).data("uuid");
-		const crewman = await fromUuid(uuid);
-		crewman.sheet.render({ force: true });
+		const uuid = event.currentTarget.closest('.position').querySelector('[name=character]').value;
+		if (uuid) (await fromUuid(uuid))?.sheet.render({ force: true });
 	}
 
 	/**
 	 * Remove the crewman from the selected position
 	 *
-	 * @param event
+	 * @param {Event} event
+	 * @return {Promise<void>}
 	 */
 	async delete_crewman(event) {
-		const box = $(event.currentTarget).closest(".character");
-		box.find("input[name=character]").val("");
-		this.update_positions(event);
+		event.currentTarget.closest('.position').querySelector('[name=character]').value = '';
+		await this.save_positions();
 	}
 
 	/**
 	 * Toggle on or off position editing
-	 *
-	 * @param event
 	 */
-	toggle_lock(event) {
-		const target = $(event.currentTarget).closest(".lock-toggle");
-		const list = target.closest('.position-list');
-		const locked = target.hasClass('locked');
-
-		if (locked) {	// Unlock editing positions
-			target.removeClass('locked').find('i').removeClass('fa-lock').addClass('fa-unlock');
-			list.find('.position-create').removeClass('hidden');
-			list.find('.position-delete').removeClass('hidden');
-			list.find('select').removeAttr('disabled');
-		} else {			// Lock editing positions
-			target.addClass('locked').find('i').removeClass('fa-unlock').addClass('fa-lock');
-			list.find('.position-create').addClass('hidden');
-			list.find('.position-delete').addClass('hidden');
-			list.find('select').attr('disabled', 'disabled');
-		}
+	toggle_lock() {
+		this.#positions_unlocked = !this.#positions_unlocked;
+		this.render();
 	}
 
 	/**
-	 * Add a position to the vehicle positions form
+	 * Add a position to the vehicle
 	 *
-	 * @param event
 	 * @return {Promise<void>}
 	 */
-	async add_position(event) {
-		if (!this.isEditable) return;
-
-		// Get the prototype position node and parent node, return if it wasn't found
-		const prototype = this.element.find('.position.prototype');
-		const parent = this.element.find('ol.position-list');
-		if (!prototype || !prototype.length || !parent || !parent.length) return;
-
-		const clone = prototype.clone();
-		clone.removeClass('prototype');
-		clone.find('input, select').change(this.update_positions.bind(this));
-		parent.append(clone);
-		this.update_positions(event);
-	}
+	async add_position() { await this.save_positions([...this.positions, { position: 'Captain', character: '' }]); }
 
 	/**
-	 * Delete a position in the vehicle position form
+	 * Delete a position from the vehicle
 	 *
 	 * @param {Event} event
+	 * @return {Promise<void>}
 	 */
 	async delete_position(event) {
-		const box = $(event.currentTarget).closest(".position");
-		const position_list = box.closest('.position-list');
-		box.remove();
-		this.update_positions(event, position_list);
+		event.currentTarget.closest('.position').remove();
+		await this.save_positions();
 	}
 
 	/**
-	 * Draw the vehicle positions form
-	 *
-	 * @param {JQuery} html
-	 */
-	async draw_positions(html) {
-		// Don't draw positions if there are no positions
-		if (!this.actor.system.scores.crew.positions || !this.actor.system.scores.crew.positions.length) return;
-
-		// Get the prototype attack position and parent node, return if it wasn't found
-		const prototype = html.find('.position.prototype');
-		const parent = html.find('ol.position-list');
-		if (!prototype || !prototype.length || !parent || !parent.length) return;
-
-		// For each position, clone the prototype and set up the form
-		for (let position of this.actor.system.scores.crew.positions) {
-			const clone = prototype.clone();
-			clone.removeClass('prototype');
-			clone.find("[name=position]").val(position.position);
-			clone.find("[name=character]").val(position.character);
-			if (position.character) {
-				let crewman = await fromUuid(position.character);
-				clone.find(".character").addClass("filled");
-				clone.find("img.crewman").attr("src", crewman.img).data("uuid", crewman.uuid);
-				clone.find("div.character-label").text(crewman.name);
-			}
-			parent.append(clone);
-
-			// Set up the data handlers for the form, if this sheet is editable
-			if (!this.isEditable) continue;
-			clone.find('input, select').change(this.update_positions.bind(this));
-
-			// Add the position action buttons
-			if (position.position === 'Captain')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Coordinate', 'charisma', 'Persuade', 12) +
-					VehicleSheet.position_action_button('Inspire', 'perception', 'Empathy', 12));
-			else if (position.position === 'Driver/Pilot')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Regain Control', 'speed', 'Vehicles', 12) +
-					VehicleSheet.position_action_button('Evasive Actions', 'speed', 'Vehicles', '') +
-				    VehicleSheet.position_action_button('Close', 'speed', 'Vehicles', '', null, 'Vehicles vs. Vehicles') +
-					VehicleSheet.position_action_button('Escape', 'speed', 'Vehicles', '', null, 'Vehicles vs. Vehicles') +
-					VehicleSheet.position_action_button('On Alert', 'speed', 'Vehicles', 12));
-			else if (position.position === 'Engineer')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Reroute Power', 'intelligence', 'Academics (Engineering)', 12, 'academics') +
-					VehicleSheet.position_action_button('Boost', 'intelligence', 'Academics (Engineering)', 12, 'academics'));
-			else if (position.position === 'Gunner')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Point Defense', 'dexterity', 'Projectiles', '', null, 'Projectiles vs. Projectiles'));
-			else if (position.position === 'Jammer')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Jam', 'intelligence', 'Academics (Computing)', 12, 'academics') +
-					VehicleSheet.position_action_button('Unjam', 'intelligence', 'Academics (Computing)', 12, 'academics') +
-				    VehicleSheet.position_action_button('Countermeasures', 'intelligence', 'Academics (Computing)', '', 'academics', 'Academics (Computing) vs. Academics (Computing)'));
-			else if (position.position === 'Marine')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Board', 'strength', 'Athletics', 12));
-			else if (position.position === 'Mechanic')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Repair', 'dexterity', 'Trade (Mechanic)', 10, 'trade') +
-					VehicleSheet.position_action_button('Jury-rig', 'dexterity', 'Trade (Mechanic)', 12, 'trade') +
-				    VehicleSheet.position_action_button('Recalibrate', 'dexterity', 'Trade (Mechanic)', 12, 'trade'));
-			else if (position.position === 'Medic')
-				clone.find('.position-actions').html(
-					VehicleSheet.position_action_button('Treat', 'dexterity', 'Medicine', 10, null, 'Dex/Medicine-10') +
-				    VehicleSheet.position_action_button('Counsel', 'perception', 'Empathy', 12));
-		}
-	}
-
-	static position_action_button(name, stat, skill, tn, icon=null, test_label=null) {
-		if (!icon) icon = skill.toLowerCase();
-		if (!test_label) test_label = `${skill}-${tn}`;
-		return `<span class="item-img rollable" data-type="Test" data-stat="${stat}" data-skill="${skill}" data-tn="${tn}" draggable="true">
-				    <img class="item-img" src="${saga_machine_path()}/images/skills/${icon}.svg" title="${name}: ${test_label} test">
-				    <img class="item-img" src="${saga_machine_path()}/images/d10.svg" title="${name}: ${test_label} test">
-			    </span>`;
-	}
-
-	/**
-	 * Handle changes to the vehicle position form
+	 * Save a change to a position, instead of the rest of the sheet
 	 *
 	 * @param {Event} event
-	 * @param {JQuery|null} position_list
+	 * @return {Promise<void>}
 	 */
-	async update_positions(event, position_list = null) {
-		event.preventDefault();
+	async update_positions(event) {
 		event.stopPropagation();
+		await this.save_positions();
+	}
 
-		// Get whether editing positions is locked or not
-		const list = $(event.currentTarget).closest('ol.position-list');
-		const locked = !!list.find('.lock-toggle').hasClass('locked');
+	/**
+	 * The crew positions, as they are on the sheet
+	 *
+	 * @return {{position: string, character: string}[]}
+	 */
+	get positions() {
+		return [...this.form.querySelectorAll('.position')].map(row => ({
+			position: row.querySelector('[name=position]').value, character: row.querySelector('[name=character]').value
+		}));
+	}
 
-		// Get all positions
-		const position_nodes = position_list ? position_list.find('.position:not(.prototype)') :
-			list.find('.position:not(.prototype)');
-
-		// Iterate over each node and add to the list
-		const positions = [];
-		position_nodes.each((i, node) => {
-			let position = $(node).find("[name=position]").val().trim();
-			let character = $(node).find("[name=character]").val().trim();
-
-			// Create position, add name and properties if set, add to list
-			const position_object = {
-				position: position,
-				character: character
-			};
-			positions.push(position_object);
-		});
-		await this.actor.update({'system.scores.crew.positions': positions});
-
-		// Preserve locked/unlocked status
-		if (!locked) setTimeout(() => this.element.find('.lock-toggle').trigger('click'), 10);
+	/**
+	 * @param {{position: string, character: string}[]} [positions]
+	 * @return {Promise<void>}
+	 */
+	async save_positions(positions = this.positions) {
+		await this.actor.update({ 'system.scores.crew.positions': positions });
 	}
 }
