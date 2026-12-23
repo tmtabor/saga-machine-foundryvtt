@@ -105,14 +105,22 @@ export class SagaMachineActor extends Actor {
     }
 
     /**
+     * Return all armor that the actor has equipped
+     *
+     * @returns {SagaMachineItem[]}
+     */
+    equipped_armor() {
+        return this.items.filter(item => item.type === 'item' && item.system.group === 'Armors' && item.system.equipped);
+    }
+
+    /**
      * Iterate over actor's equipped armor and determine its Armor, Powered and Bulky property values.
      * Return an object containing the values of each.
      *
      * @returns {{Armor: number, Powered: number, Bulky: number}}
      */
     armor_properties() {
-        const equipped_armor = this.items.filter(item => item.type === 'item' &&
-            item.system.group === 'Armors' && item.system.equipped);
+        const equipped_armor = this.equipped_armor();
         let highest = {
             'Armor': 0,
             'Bulky': 0,
@@ -124,12 +132,18 @@ export class SagaMachineActor extends Actor {
             if (arm.system.powered > highest.Powered) highest.Powered = arm.system.powered;
             if (arm.system.properties.includes('Sealed')) highest.Sealed = true;
         }
+
+        // Apply modifiers to Bulky, such as from Armored Mobility
+        const bulky_mods = ModifierSet.parse(this.system.modifiers.other.bulky ?? []);
+        highest.Bulky = Math.max(0, highest.Bulky + ModifierSet.total_modifiers(bulky_mods).modifier);
+
         return highest;
     }
 
     /**
      * Return the actor's Armor value (if already set by armor_properties()).
-     * Otherwise, iterate over all equipped armor and return the highest value.
+     * Otherwise, iterate over all equipped armor and return the highest value. If no armor is equipped, return the
+     * highest natural armor, such as from Iron Hide.
      *
      * @returns {number}
      */
@@ -137,8 +151,9 @@ export class SagaMachineActor extends Actor {
         if (this.system.scores.armor.properties['Armor'])
             return this.system.scores.armor.properties['Armor'];
 
-        const equipped_armor = this.items.filter(item => item.type === 'item' &&
-            item.system.group === 'Armors' && item.system.equipped);
+        const equipped_armor = this.equipped_armor();
+        if (!equipped_armor.length) return this.total_modifiers({base_score: 'armor'}).natural;
+
         let highest = 0;
         for (const arm of equipped_armor) {
             const val = arm.system.armor;
@@ -430,7 +445,7 @@ export class SagaMachineActor extends Actor {
      *
      * @param {{base_score: string, stat: string|null, score: string|null, tn: string|number, boons: number,
      *     banes: number, modifier: number, divide: number, percent: number}} dataset
-     * @returns {{modifier: number, divide: number, percents: number[], boons: number, banes: number, tags: string[]}}
+     * @returns {{modifier: number, divide: number, percents: number[], natural: number, boons: number, banes: number, tags: string[]}}
      */
     total_modifiers(dataset) {
         return ModifierSet.total_modifiers(this.modifiers(dataset));

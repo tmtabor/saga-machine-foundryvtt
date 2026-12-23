@@ -117,7 +117,8 @@
         },
         "other": {
           "attack": [],
-          "defense": []
+          "defense": [],
+          "bulky": []
         }
       },
       "npc": false,

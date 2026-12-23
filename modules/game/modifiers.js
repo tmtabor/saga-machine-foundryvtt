@@ -82,6 +82,7 @@ export class ModifierSet {
     divide = 0;
     percent = 0;
     stress_boons = 0;
+    natural = 0;
 
     static GRAY = '--tag-bg:#a1a1a1;--tag-text-color:#2b2a2a;--tag-hover:#bababa;--tag-remove-bg:#a1a1a1;--tag-remove-btn-color:#2b2a2a';
     static RED = '--tag-bg:#d19d9d;--tag-text-color:#530d0d;--tag-hover:#e1b4b4;--tag-remove-bg:#d19d9d;--tag-remove-btn-color:#530d0d';
@@ -89,7 +90,7 @@ export class ModifierSet {
     static ORANGE = '--tag-bg:#e6d7aa;--tag-text-color:#493c22;--tag-hover:#e0cfb5;--tag-remove-bg:#d1c69d;--tag-remove-btn-color:#493822';
 
     constructor({name = null, description = null, boons = 0, banes = 0, modifier = 0,
-                 divide = 0, percent = 0, stress_boons = 0}) {
+                 divide = 0, percent = 0, stress_boons = 0, natural = 0}) {
         this._name = name;
         this._description = description;
         this.boons = parseInt(boons) || 0;
@@ -98,6 +99,7 @@ export class ModifierSet {
         this.divide = parseInt(divide) || 0;
         this.percent = parseInt(percent) || 0;
         this.stress_boons = parseInt(stress_boons) || 0;
+        this.natural = parseInt(natural) || 0;
     }
 
     /**
@@ -143,7 +145,7 @@ export class ModifierSet {
     /**
      * Return a json representation of this modifier
      * @return {{modifier: number, name: string, description: (string|null), divide: number, percent: number,
-     *           boons: number, banes: number, stress_boons: number}}
+     *           boons: number, banes: number, stress_boons: number, natural: number}}
      */
     json() {
         return {
@@ -153,6 +155,7 @@ export class ModifierSet {
             "divide": this.divide,
             "percent": this.percent,
             "stress_boons": this.stress_boons,
+            "natural": this.natural,
             "name": this.name,
             "description": this.description
         };
@@ -161,7 +164,7 @@ export class ModifierSet {
     /**
      * Accepts list of raw key/value strings and returns a list of ModifierSet objects
      *
-     * Ex: name=short_name&description=for_tooltip&boons=0&banes=0&modifier=0&divide=0&percent=0
+     * Ex: name=short_name&description=for_tooltip&boons=0&banes=0&modifier=0&divide=0&percent=0&natural=0
      * Numbers may include math, such as percent=50*2
      *
      * @param {string[]} raw_mods_list
@@ -181,7 +184,8 @@ export class ModifierSet {
                     modifier: do_math(math.get('modifier')),
                     divide: do_math(math.get('divide')),
                     percent: do_math(math.get('percent')),
-                    stress_boons: do_math(math.get('stress_boons'))
+                    stress_boons: do_math(math.get('stress_boons')),
+                    natural: do_math(math.get('natural'))
                 }));
             });
 
@@ -215,10 +219,11 @@ export class ModifierSet {
     /**
      * Total all modifiers from the given list of modifier sets
      *
+     * Natural armor does not stack, so only the highest is returned.
      * Percentages are listed instead of totaled, since each one is a separate multiplier (see apply_modifiers())
      *
      * @param {{modifier: number, divide: number, percent: number, boons: number, banes: number, stress_boons: number, tags: string[]}[]} mods_list
-     * @return {{modifier: number, divide: number, percents: number[], boons: number, banes: number, stress_boons: number, tags: string[]}}
+     * @return {{modifier: number, divide: number, percents: number[], boons: number, banes: number, stress_boons: number, natural: number, tags: string[]}}
      */
     static total_modifiers(mods_list) {
         let boons = 0;
@@ -227,6 +232,7 @@ export class ModifierSet {
         let divide = 1;
         let percents = [];
         let stress_boons = 0;
+        let natural = 0;
         let tags = [];
 
         // Add up the totals
@@ -237,10 +243,11 @@ export class ModifierSet {
             divide *= m.divide || 1;
             if (m.percent) percents.push(m.percent);
             stress_boons += m.stress_boons || 0;
+            natural = Math.max(natural, m.natural || 0);
             if (!!m.name) tags.push(m.name);
         });
 
-        return { boons: boons, banes: banes, modifier: modifier, divide: divide, percents: percents, stress_boons: stress_boons, tags: tags };
+        return { boons: boons, banes: banes, modifier: modifier, divide: divide, percents: percents, stress_boons: stress_boons, natural: natural, tags: tags };
     }
 
     /**

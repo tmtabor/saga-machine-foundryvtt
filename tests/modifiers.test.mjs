@@ -74,3 +74,8 @@ test('does math in parameters, including +', () => {
     assert.equal(parse('name=Swarm&modifier=-1*5+9')[0].modifier, 4);
     assert.equal(parse('name=Fleet+of+Foot&modifier=1')[0]._name, 'Fleet of Foot');
 });
+
+test('natural armor uses only the highest value', () => {
+    assert.equal(total('name=Iron Hide&natural=2', 'natural=1').natural, 2);
+    assert.equal(total('modifier=1').natural, 0);
+});
