@@ -61,10 +61,11 @@ export function foundry_version() {
  * @param {string} [options.system]   The built system to test. Defaults to this repository.
  * @param {string} [options.world]    A world folder to copy. Defaults to a new, empty world.
  * @param {boolean} [options.setup]   Stay on Foundry's setup screen instead of opening the world
+ * @param {string} [options.save_to]  A new folder to copy the world to once the server has stopped
  * @return {Promise<{url: string, data_folder: string, world_folder: string, log: function(): string,
  *     stop: function(): Promise<void>}>}
  */
-export async function start_foundry({ system = REPO, world = null, setup = false } = {}) {
+export async function start_foundry({ system = REPO, world = null, setup = false, save_to = null } = {}) {
     const { generation } = foundry_version();
     if (!fs.existsSync(FOUNDRY_LICENSE))
         throw new Error('No Foundry license was found. Set FOUNDRY_LICENSE to the location of your license.json.');
@@ -75,6 +76,8 @@ export async function start_foundry({ system = REPO, world = null, setup = false
 
     try {
         const world_id = create_data_folder(server.data_folder, { system, world, generation });
+        if (save_to) server.save = () =>
+            fs.cpSync(path.join(server.data_folder, 'Data/worlds', world_id), save_to, { recursive: true });
         const port = await free_port();
         const url = `http://127.0.0.1:${port}`;
 
@@ -184,6 +187,7 @@ async function stop_server(server) {
         child.kill('SIGTERM');
         await exited;
         clearTimeout(timer);
+        server.save?.();
     }
     remove_folder(server.data_folder);
     running.delete(server);

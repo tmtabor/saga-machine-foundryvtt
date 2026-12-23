@@ -1,0 +1,14 @@
+{
+  "title": "Test World",
+  "system": "saga-machine",
+  "systemVersion": "0.6.0",
+  "coreVersion": "14.367",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.367"
+  },
+  "id": "test-world",
+  "lastPlayed": "Tue Dec 22 2026 22:39:36 GMT-0800 (Pacific Standard Time)",
+  "description": "",
+  "flags": {}
+}
