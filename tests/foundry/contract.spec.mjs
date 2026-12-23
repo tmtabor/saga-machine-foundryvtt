@@ -202,6 +202,13 @@ test('opening every window gives no new deprecation warnings', async ({ gm, play
     await gm.evaluate(uuid => { fromUuidSync(uuid).apply_damage(2, 'cut', false, 0); }, alice);
     await window_titled(gm, 'Describe Wound').getByRole('button', { name: 'OK' }).click();
 
+    await gm.evaluate(async uuid => {
+        await RollTable.create({ name: 'Grave Wounds', formula: '1d1',
+            results: [{ type: 'text', description: 'Lost Eye: Half blind', range: [1, 1] }] });
+        fromUuidSync(uuid).apply_damage(2, 'cut', true, 0);
+    }, alice);
+    await window_titled(gm, 'Describe Grave Wound').getByRole('button', { name: 'OK' }).click();
+
     // Combat
     await open_sidebar(gm, 'combat');
     await gm.evaluate(async uuids => {

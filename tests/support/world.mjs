@@ -88,12 +88,15 @@ export async function create_actor(page, { name = 'Alice', type = 'character', o
  * @param {Page} page
  * @param {string|null} actor - The actor's UUID
  * @param {...object} items
- * @return {Promise<string[]>} - The UUID of each item
+ * @return {Promise<string[]>} - The UUID of each item, in the same order
  */
 export async function create_items(page, actor, ...items) {
     const uuids = await page.evaluate(async ({ actor, items }) => {
         const parent = actor ? await fromUuid(actor) : null;
-        return (await Item.create(items, { parent })).map(item => item.uuid);
+        // The server may create them in a different order, so choose their IDs here
+        items = items.map(item => ({ ...item, _id: foundry.utils.randomID() }));
+        const created = await Item.create(items, { parent, keepId: true });
+        return items.map(({ _id }) => created.find(item => item.id === _id).uuid);
     }, { actor, items });
     await settle(page);
     return uuids;
@@ -160,6 +163,45 @@ export function trait(name, modifiers = {}, system = {}) {
         name, type: 'trait', system: { ranked: true, rank: 1, ...system },
         effects: changes.length ? [{ name, transfer: true, system: { changes } }] : []
     };
+}
+
+/**
+ * A consequence, such as one the actor already has
+ *
+ * @param {string} name
+ * @param {object} [system]
+ * @param {object} [rest]
+ * @return {object}
+ */
+export function consequence(name, system = {}, rest = {}) {
+    return { name, type: 'consequence', system: { rank: 1, ...system }, ...rest };
+}
+
+/**
+ * Armor that is already being worn
+ *
+ * @param {string} name
+ * @param {...string} properties - Such as 'Armor 3'
+ * @return {object}
+ */
+export function armor(name, ...properties) {
+    return { name, type: 'item', system: { group: 'Armors', equipped: true, properties } };
+}
+
+/**
+ * Send a chat card with one or more hits to apply to someone
+ *
+ * @param {Page} page
+ * @param {...{damage: number, type: string, pierce: number, critical: boolean}} hits - As they are written on the card
+ * @return {Promise<string>} - The text that identifies the card
+ */
+export async function damage_card(page, ...hits) {
+    const label = `Hits ${hits.map(h => h.damage).join(' and ')}`;
+    const content = `<p>${label}</p>` + hits.map(({ damage, type = 'cut', pierce = 0, critical }) =>
+        `<div${critical ? ' class="critical"' : ''}><span class="damage" data-pierce="${pierce}">${damage}</span>
+        <span class="damage-type">${type}</span></div>`).join('');
+    await page.evaluate(content => ChatMessage.create({ content }), content);
+    return label;
 }
 
 /**
@@ -306,6 +348,19 @@ export function window_titled(page, title) {
 }
 
 /**
+ * Close a window with the button in its header
+ *
+ * @param {Locator} window
+ */
+export async function close_window(window) {
+    const button = window.locator('header .close, header [data-action=close]');
+    // Foundry's older windows ignore their buttons for the first half second, until it adds the listeners
+    await expect.poll(() => button.evaluate(b => b.dataset.action === 'close' || !!$._data(b, 'events')?.click)).toBe(true);
+    await button.click();
+    await expect(window).toHaveCount(0);
+}
+
+/**
  * Open a document's sheet
  *
  * @param {Page} page
@@ -331,6 +386,77 @@ export async function open_sheet(page, uuid) {
  */
 export async function open_tab(sheet, name) {
     await sheet.locator('.sheet-tabs').getByText(name, { exact: true }).click();
+}
+
+/**
+ * The field on a character's sheet for a stat or score, by its label
+ *
+ * @param {Locator} sheet
+ * @param {string} label - Such as Str, Move or Health
+ * @return {Locator}
+ */
+export function field(sheet, label) {
+    // Vehicles have scores inside of other scores, so look next to the label itself
+    return sheet.locator('.stat-label, .score-label').getByText(label, { exact: true }).locator('xpath=..').locator('input');
+}
+
+/**
+ * The row of an item on a sheet
+ *
+ * @param {Locator} sheet
+ * @param {string} name - The full name, such as Wound (left arm)
+ * @return {Locator}
+ */
+export function item_row(sheet, name) {
+    return sheet.locator('li.item[data-uuid]').filter({ has: sheet.page().getByText(name, { exact: true }) });
+}
+
+/**
+ * Type a value into a field, and leave it so that it is saved
+ *
+ * @param {Locator} input
+ * @param {string|number} value
+ */
+export async function enter(input, value) {
+    await input.fill(String(value));
+    await input.press('Tab');
+}
+
+/**
+ * Change fields of a document's sheet, checking that each is saved
+ *
+ * @param {Page} page
+ * @param {Locator} sheet
+ * @param {string} uuid
+ * @param {Object.<string, string|number|boolean>} fields - By name, such as { 'system.cost': 5 }
+ */
+export async function edit_fields(page, sheet, uuid, fields) {
+    for (const [name, value] of Object.entries(fields)) {
+        const input = sheet.locator(`[name="${name}"]`).first();
+        if (typeof value === 'boolean') await input.setChecked(value, { force: true });
+        else if (await input.evaluate(e => e.tagName === 'SELECT')) await input.selectOption(value);
+        else await enter(input, value);
+        await expect.poll(() => get(page, uuid, name, true), `${name} should be saved`).toEqual(value);
+        await settle(page);     // The sheet is drawn again after each change
+    }
+}
+
+/**
+ * Write in one of a sheet's text editors, and save it
+ *
+ * @param {Locator} sheet
+ * @param {string} target - The field that it edits, such as system.description
+ * @param {string} text
+ */
+export async function write_text(sheet, target, text) {
+    const editor = sheet.locator('.editor').filter({ has: sheet.page().locator(`[data-edit="${target}"]`) });
+    await editor.hover();
+    await editor.locator('.editor-edit').click();
+    await editor.locator('.ProseMirror').click();
+    await sheet.page().keyboard.type(text);
+    await editor.locator('[data-action=save]').click();
+    await expect(editor.locator('.ProseMirror')).toHaveCount(0);
+    await expect(editor).toContainText(text);
 }
 
 /**

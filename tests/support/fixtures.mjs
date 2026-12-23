@@ -47,8 +47,7 @@ export const test = base.extend({
         });
 
         // Keep the server log for each failure
-        const problems = sessions.flatMap(s =>
-            s.problems.filter(p => !is_allowed(p, allowed_errors)).map(p => `[${s.name}] ${p}`));
+        const problems = sessions.flatMap(session => unexpected_problems(session, allowed_errors));
         if (info.status !== info.expectedStatus || problems.length) {
             const file = info.outputPath('foundry.log');
             fs.writeFileSync(file, foundry.log().slice(log_start));
@@ -82,19 +81,23 @@ export const test = base.extend({
 export async function open_session(browser, url, name, { canvas = false } = {}) {
     const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
     await context.addInitScript(no_canvas => {
+        if (location.protocol === 'about:') return;     // The blank page that a new tab starts with
         localStorage.setItem('core.noCanvas', String(no_canvas));
         // Foundry gives a tour, a scene and welcome messages to GMs whose world is empty, as these always are
         document.addEventListener('DOMContentLoaded', () =>
             Hooks.once('setup', () => { game.nue.initialize = () => {}; }));
     }, !canvas);
-    const page = await context.newPage();
-    page.setDefaultTimeout(10_000);
 
+    // Watch every tab, including any opened later by second_tab()
     const problems = [];
-    page.on('pageerror', e => problems.push(e.stack || e.message || String(e)));
-    page.on('console', message => {
-        if (message.type() === 'error' || is_deprecation(message.text())) problems.push(message.text());
+    context.on('page', page => {
+        page.setDefaultTimeout(10_000);
+        page.on('pageerror', e => problems.push(e.stack || e.message || String(e)));
+        page.on('console', message => {
+            if (message.type() === 'error' || is_deprecation(message.text())) problems.push(message.text());
+        });
     });
+    const page = await context.newPage();
 
     await join(page, url, name);
     return { name, page, context, problems };
@@ -131,6 +134,19 @@ export async function ready(page) {
 }
 
 /**
+ * Open the world in another tab, as the same user
+ *
+ * @param {Page} page
+ * @return {Promise<Page>}
+ */
+export async function second_tab(page) {
+    const tab = await page.context().newPage();
+    await tab.goto(page.url());
+    await ready(tab);
+    return tab;
+}
+
+/**
  * Reload the page, as a user would to see whether their changes were saved
  *
  * @param {Page} page
@@ -152,12 +168,14 @@ async function create_users(browser, server) {
             { name: users.PLAYER_2, role: CONST.USER_ROLES.PLAYER }
         ]);
         await game.togglePause(false, { broadcast: true });
+        // Text floating up from tokens causes errors in Foundry if the scene is deleted before it finishes
+        await game.settings.set('core', 'scrollingStatusText', false);
     }, USERS);
     await context.close();
 }
 
 /**
- * Delete everything in the world except for its users, and put its settings back to their defaults
+ * Delete everything in the world except for its users
  */
 async function empty_world(page) {
     await page.evaluate(async () => {
@@ -171,6 +189,17 @@ async function empty_world(page) {
             if (slots.length) await user.update({ hotbar: {} }, { recursive: false, diff: false });
         }
     });
+}
+
+/**
+ * The console errors from a session that are not expected
+ *
+ * @param {{name: string, problems: string[]}} session
+ * @param {RegExp[]} [allowed_errors]
+ * @return {string[]}
+ */
+export function unexpected_problems({ name, problems }, allowed_errors = []) {
+    return problems.filter(p => !is_allowed(p, allowed_errors)).map(p => `[${name}] ${p}`);
 }
 
 /**
