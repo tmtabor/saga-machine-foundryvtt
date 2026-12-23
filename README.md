@@ -46,7 +46,7 @@ Everything runs on your own computer. There are three groups of tests:
 | `npm test` | No | Rules and math. Takes a second. |
 | `npm run test:foundry` | Yes | That Foundry still has everything the system relies on, and gives no new deprecation warnings |
 | `npm run test:e2e` | Yes | That everything works for GMs and players, in a real browser |
-| `npm run test:all` | Yes | All three |
+| `npm run test:all` | Yes | All three. Takes about 13 minutes. |
 
 While working on a change, run `npm test` and the browser tests for that area. Run `npm run test:all` before merging into `main`, and whenever a new version of Foundry is released.
 
