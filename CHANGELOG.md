@@ -15,6 +15,7 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 - For macros and modules: the ID of an item's container is now `system.container_id` instead of `system.parent`. Foundry no longer saves fields that the system doesn't define. `plans/DATA_MODELS.md` lists them all.
 
 ### Fixed
+- A total of exactly half the target number is now a critical failure, as in the rules. Before, it had to be less than half.
 - Removing all of a card's effects with Edit Results now removes them.
 - Numbers that were saved as text in older worlds no longer cause wrong scores, such as a Strength of 7 and an Endurance of 6 making a Health of 76.
 

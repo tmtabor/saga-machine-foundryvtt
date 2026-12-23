@@ -50,7 +50,7 @@ Get expected values from the printed rules, never from what the code returns. `p
 - Order for scores: add flat modifiers, then apply Toughness, then doublings and halvings. Separate doublings multiply, so two give x4.
 - Frail is a flat -4 Health.
 - Boons keep the highest die and banes the lowest. With net boons, a pair adds both dice.
-- A test is critical if the margin is at least the TN, or the total is less than half of the TN. Double 1s with net banes is a critical failure.
+- A test is critical if the margin is at least the TN, or the total is half of the TN or less. Double 1s with net banes is a critical failure.
 - Move is never less than 1. Natural armor counts only when no armor is worn.
 - Lucky and Unlucky apply even when a score is in custom mode.
 - Only GMs may begin a round, and only GMs see the defenses card.

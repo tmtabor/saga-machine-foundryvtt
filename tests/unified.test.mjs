@@ -30,6 +30,7 @@ test('results', async t => {
         'double 1s with a bane': [{ banes: 1, tn: 4, dice: [1, 1] }, { success: false, critical: true, margin: 0 }],
         'double 1s with a bane that would have failed': [{ banes: 1, tn: 10, dice: [1, 1] }, { success: false, critical: true, margin: 4 }],
         'double 1s with a boon': [{ boons: 1, tn: 7, dice: [1, 1] }, { success: true, critical: false, margin: 0 }],
+        'exactly half of the TN': [{ stat: 4, tn: 12, dice: [2] }, { total: 6, success: false, critical: true, margin: 6 }],
         'without a TN': [{ dice: [1] }, { total: 6, success: null, critical: null, margin: null }]
     };
     for (const [name, [data, expected]] of Object.entries(cases))

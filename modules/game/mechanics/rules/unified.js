@@ -122,7 +122,7 @@ export function outcome_unified({ total, tn, net, draws, joker = false }) {
     const success = total >= tn;
     const double_ones = net < 0 && draws.filter(draw => draw.value === 1).length >= 2;
     if (joker || double_ones) return { success: false, critical: true, margin: success ? 0 : margin };
-    return { success, critical: margin >= tn || total < tn / 2, margin };
+    return { success, critical: margin >= tn || total <= tn / 2, margin };
 }
 
 /**

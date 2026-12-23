@@ -344,7 +344,7 @@ export class Test {
         // Calculate margin, success and criticals
         let margin = Math.abs(this.total - this.tn);
         let success = this.total >= this.tn;
-        let critical = margin >= this.tn || this.total < this.tn / 2;
+        let critical = margin >= this.tn || this.total <= this.tn / 2;
 
         // Also check for double 1's on a bane being a critical failure
         if (this.banes > this.boons && this.double_ones()) {

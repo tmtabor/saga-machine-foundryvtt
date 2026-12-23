@@ -50,8 +50,9 @@ test('success, margin and criticals', async t => {
         'one less': [[4], { tn: 10 }, false, false, 1],
         'a margin one less than the TN': [[6], { tn: 6 }, true, false, 5],
         'a margin equal to the TN': [[7], { tn: 6 }, true, true, 6],
-        'exactly half of the TN': [[2], { tn: 14 }, false, false, 7],
+        'exactly half of the TN': [[2], { tn: 14 }, false, true, 7],
         'less than half of the TN': [[1], { tn: 14 }, false, true, 8],
+        'one more than half of the TN': [[3], { tn: 14 }, false, false, 6],
         'double 1s with a bane': [[1, 1], { tn: 4, banes: 1 }, false, true, 0],
         'double 1s with a boon': [[1, 1], { tn: 7, boons: 1 }, true, false, 0]
     };

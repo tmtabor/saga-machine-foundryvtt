@@ -86,8 +86,8 @@ test.describe('success', () => {
         ['one less fails', 10, [], [4], 'Failure! Margin 1'],
         ['a margin equal to the TN is critical', 7, [], [9], 'Critical Success! Margin 7'],
         ['a margin of one less is not', 7, [], [8], 'Success! Margin 6'],
-        ['a total below half the TN is critical', 16, [], [2], 'Critical Failure! Margin 9'],
-        ['a total of exactly half is not', 16, [], [3], 'Failure! Margin 8'],
+        ['a total of half the TN is critical', 16, [], [3], 'Critical Failure! Margin 8'],
+        ['a total of one more than half is not', 16, [], [4], 'Result: Failure! Margin 7'],
         ['double 1s with a bane is a critical failure', 6, ['Dark -'], [1, 1], 'Critical Failure! Margin 0'],
         ['double 1s with a boon is not', 6, ['Aim +'], [1, 1], 'Success! Margin 1']
     ])
