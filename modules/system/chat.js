@@ -3,7 +3,7 @@ import { Effect } from "../game/damage.js";
 import { get_mechanic, MECHANICS } from "../game/mechanics/index.js";
 import { ActionHelper } from "../item/item.js";
 import { CardPool, pool_owner } from "../game/card-pool.js";
-import { system_setting, token_actor } from "./utils.js";
+import { token_actor } from "./utils.js";
 import { open_dialog } from "./dialog.js";
 
 /**
@@ -122,8 +122,7 @@ export function card_test(html) {
 function can_spend_luck(test, name) {
     let problem = null;
     if (!test.actor?.isOwner) problem = `You can't ${name} for this character.`;
-    else if (test.rules.luck_left(test) <= 0)
-        problem = `The character doesn't have enough ${system_setting('luck_label', 'Luck')}.`;
+    else if (test.rules.luck_left(test) <= 0) problem = test.rules.no_luck_message(test);
     if (problem) ui.notifications.warn(problem);
     return !problem;
 }

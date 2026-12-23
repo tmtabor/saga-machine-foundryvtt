@@ -31,6 +31,17 @@ export function uses_cards() {
 }
 
 /**
+ * How many players to deal cards for, until the GM says how many are present: those who are connected, or all of them if
+ * the GM is preparing alone
+ *
+ * @return {number}
+ */
+export function expected_players() {
+    const players = game.users.filter(user => !user.isGM);
+    return players.filter(user => user.active).length || players.length;
+}
+
+/**
  * Whether a character has cards of its own, instead of using the GM's
  *
  * @param {SagaMachineActor} actor - From the world, not a token
@@ -247,7 +258,7 @@ export class CardPool {
      */
     get hand_size() {
         if (this.owner !== GM_POOL) return this.actor?.system.scores.luck.max ?? 0;
-        return this.hand.getFlag(flag_scope(), 'players') ?? game.users.filter(user => user.active && !user.isGM).length;
+        return this.hand.getFlag(flag_scope(), 'players') ?? expected_players();
     }
 
     /**

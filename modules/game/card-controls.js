@@ -2,7 +2,7 @@
  * What GMs and players can do with their cards, other than making tests
  */
 import { open_dialog } from "../system/dialog.js";
-import { CardPool, GM_POOL, prepare_pool, require_pool, start_session } from "./card-pool.js";
+import { CardPool, expected_players, GM_POOL, prepare_pool, require_pool, start_session } from "./card-pool.js";
 
 /**
  * Tell everyone what a character did with its cards, but not which cards
@@ -84,14 +84,13 @@ export function add_card_controls(html) {
  * @return {Promise<void>}
  */
 async function start_session_dialog() {
-    const players = game.users.filter(user => user.active && !user.isGM).length;
     await open_dialog({
         title: 'Start Session',
         label: 'Start Session',
         icon: 'fas fa-shuffle',
         content: `<p>Shuffle everyone's cards, and deal each player's character a new hand? Cards that are in hand now will be lost.</p>
             <div class="form-group"><label for="players">Players present</label>
-                <input type="number" id="players" name="players" value="${players}" min="0" step="1" autofocus /></div>
+                <input type="number" id="players" name="players" value="${expected_players()}" min="0" step="1" autofocus /></div>
             <p class="hint">The GM's hand has one card for each player.</p>`,
         submit: async form => {
             await start_session(Math.max(0, Math.floor(Number(form.elements.players.value) || 0)));

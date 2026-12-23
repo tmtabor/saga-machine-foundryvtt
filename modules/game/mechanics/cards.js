@@ -1,7 +1,7 @@
 import { UnifiedMechanic } from "./unified.js";
 import { panics } from "./rules/unified.js";
 import { card_draw, card_label, card_name } from "./rules/deck.js";
-import { CardPool, pool_owner, read_card, require_pool } from "../card-pool.js";
+import { CardPool, GM_POOL, pool_owner, read_card, require_pool } from "../card-pool.js";
 import { CharacterHelper } from "../../actor/actor.js";
 import { open_dialog } from "../../system/dialog.js";
 import { system_setting } from "../../system/utils.js";
@@ -66,6 +66,13 @@ export class CardMechanic extends UnifiedMechanic {
 
     /** @override */
     luck_left(test) { return CardPool.find(pool_owner(test.actor))?.hand.cards.size ?? 0; }
+
+    /** @override */
+    no_luck_message(test) {
+        return pool_owner(test.actor) === GM_POOL ?
+            `The GM's hand is empty, and ${test.actor.name} plays cards from it. Start Session, in the Cards tab, deals a new one.` :
+            `${test.actor.name} has no cards in hand.`;
+    }
 
     /** @override */
     luck_options() {

@@ -1,3 +1,5 @@
+import { system_setting } from "../../system/utils.js";
+
 /**
  * How a test is resolved: with dice or cards, and by which rules. Each way is a subclass of this, listed in index.js.
  *
@@ -86,6 +88,14 @@ export class ActionMechanic {
      * @return {number}
      */
     luck_left(test) { return test.actor.system.scores?.luck?.value ?? 0; }
+
+    /**
+     * What to tell the user when there is no Luck left to spend on this test
+     *
+     * @param {Test} test
+     * @return {string}
+     */
+    no_luck_message(test) { return `The character doesn't have enough ${system_setting('luck_label', 'Luck')}.`; }
 
     /**
      * What was rolled or flipped, as text for the chat card

@@ -322,6 +322,24 @@ test.describe('jokers', () => {
     });
 });
 
+test("the GM's first hand counts every player, if none are connected", async ({ gm }) => {
+    await use_cards([gm]);
+    expect((await cards_of(gm, null)).hand).toHaveLength(2);
+    await open_sidebar(gm, 'cards');
+    await gm.getByRole('button', { name: 'Start Session' }).click();
+    await expect(window_titled(gm, 'Start Session').locator('[name=players]')).toHaveValue('2');
+});
+
+test("a player with an empty hand can't push their luck", async ({ gm }) => {
+    await use_cards([gm]);
+    const alice = await create_actor(gm, { name: 'Alice', owner: USERS.PLAYER });
+    await set_hand(gm, alice);
+    await open_sidebar(gm, 'chat');
+    await quick_test(gm, alice, { stat: 'strength' });
+    await choose_from_menu(gm, test_cards(gm, 'Str'), 'Push Your Luck');
+    await expect(gm.locator('#notifications')).toContainText('Alice has no cards in hand.');
+});
+
 test('Start Session gives everyone a new hand', async ({ gm, player }) => {
     await use_cards([gm, player]);
     const alice = await create_actor(gm, { name: 'Alice', owner: USERS.PLAYER, system: luck(4, 4) });
@@ -526,7 +544,7 @@ test.describe('Push Your Luck', () => {
         expect((await cards_of(gm, null)).hand).toEqual([]);
 
         await choose_from_menu(gm, card.nth(1), 'Push Your Luck');
-        await expect(gm.locator('#notifications')).toContainText("doesn't have enough Luck");
+        await expect(gm.locator('#notifications')).toContainText("The GM's hand is empty, and Goon plays cards from it");
         await expect(push(gm)).toHaveCount(0);
     });
 });
