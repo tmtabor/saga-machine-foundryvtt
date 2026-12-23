@@ -1,6 +1,6 @@
 import { add_effect_from_ui, prompt_on_effect_deletion, remove_effect_from_ui, sync_status } from "../game/consequences.js"
 import { create_hotbar_macro } from "./macros.js";
-import { add_apply_damage, add_edit_test, add_push_luck, attach_test_data, drop_chat_damage } from "./chat.js";
+import { add_apply_damage, add_edit_test, add_luck_options, attach_test_data, drop_chat_damage } from "./chat.js";
 
 /**
  * Identifies this browser tab, since the same user may be logged in from more than one
@@ -230,8 +230,8 @@ export async function drop_actor_sheet_data(actor, sheet, data) {
  * @return {Promise<void>}
  */
 export async function get_chat_log_entry_context(html, options) {
-    // Add push Your Luck option
-    await add_push_luck(options);
+    // Add Push Your Luck, and anything else that Luck can be spent on
+    add_luck_options(options);
 
     // Add apply Damage option
     await add_apply_damage(options);

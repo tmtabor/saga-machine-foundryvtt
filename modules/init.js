@@ -12,11 +12,12 @@ import { create_active_effect, create_item, delete_active_effect, delete_item, d
     render_chat_message, update_actor, update_item } from "./system/hooks.js";
 import { sm_test_macro } from "./system/macros.js";
 import { localize_image, saga_machine_path } from "./system/utils.js";
-import { register_config, level_config, luck_exp_config, luck_label_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
+import { register_config, level_config, luck_exp_config, luck_label_config, mechanic_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
 import { ACTOR_MODELS, ITEM_MODELS } from "./system/data-models.js";
 
 export function init_saga_machine({level = 100, luck_label = 'Luck', money_label = 'Money', 
-    origin_label = 'Origin', path_label = 'Path', luck_exp = false, stress = false, theme = 'unified'} = {}) {
+    origin_label = 'Origin', path_label = 'Path', luck_exp = false, stress = false, theme = 'unified',
+    mechanic = 'dice'} = {}) {
 
     // Turn on debugging
     CONFIG.debug.hooks = true;
@@ -63,6 +64,7 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
 
         // Register system config
         register_config('level', level_config, level);
+        register_config('mechanic', mechanic_config, mechanic);
         register_config('luck_label', luck_label_config, luck_label);
         register_config('money_label', money_label_config, money_label);
         register_config('origin_label', origin_label_config, origin_label);

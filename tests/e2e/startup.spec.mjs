@@ -1,6 +1,6 @@
 import { test, expect, USERS } from '../support/fixtures.mjs';
 
-const SETTINGS = ['level', 'luck_label', 'money_label', 'origin_label', 'path_label', 'luck_exp', 'stress', 'theme'];
+const SETTINGS = ['mechanic', 'level', 'luck_label', 'money_label', 'origin_label', 'path_label', 'luck_exp', 'stress', 'theme'];
 const TYPES = {
     Actor: ['character', 'stash', 'vehicle'],
     Item: ['skill', 'trait', 'origin', 'path', 'consequence', 'item', 'ambition', 'action']

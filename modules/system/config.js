@@ -1,4 +1,5 @@
 // Config objects for the system settings
+import { MECHANIC_CHOICES } from "../game/mechanics/index.js";
 
 /**
  * Register a config for the system with the specifed default
@@ -33,6 +34,22 @@ export const level_config = {
         280: "Legendary",
         150: "Shadows Over Sol"
     }
+}
+
+/**
+ * How tests are resolved. Its choices are every mechanic listed in modules/game/mechanics/index.js.
+ *
+ * @type SettingConfig
+ */
+export const mechanic_config = {
+    name: 'Action Mechanic',
+    hint: 'How tests are resolved. Chat cards that were made before changing this keep using their own.',
+    scope: 'world',
+    config: true,
+    type: String,
+    default: 'dice',
+    choices: MECHANIC_CHOICES,
+    requiresReload: true
 }
 
 /**

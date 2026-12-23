@@ -1,5 +1,6 @@
 import { Test } from "../game/tests.js";
 import { Effect } from "../game/damage.js";
+import { get_mechanic, MECHANICS } from "../game/mechanics/index.js";
 import { ActionHelper } from "../item/item.js";
 import { system_setting } from "./utils.js";
 import { open_dialog } from "./dialog.js";
@@ -66,45 +67,55 @@ export async function drop_chat_damage(actor, data) {
 }
 
 /**
- * Add the Push Luck menu item to chat cards
+ * Recreate the test that made a chat card
+ *
+ * @param {HTMLElement} html
+ * @return {Test|null} - Null if it isn't a test's card
+ */
+export function card_test(html) {
+    const json = html.querySelector('.test-json')?.value;
+    return json ? Test.from_json(JSON.parse(json)) : null;
+}
+
+/**
+ * Check whether the user may spend Luck on a test, giving a warning if not
+ *
+ * @param {Test} test
+ * @param {string} name - What it would be spent on
+ * @return {boolean}
+ */
+function can_spend_luck(test, name) {
+    let problem = null;
+    if (!test.actor?.isOwner) problem = `You can't ${name} for this character.`;
+    else if (test.rules.luck_left(test) <= 0)
+        problem = `The character doesn't have enough ${system_setting('luck_label', 'Luck')}.`;
+    if (problem) ui.notifications.warn(problem);
+    return !problem;
+}
+
+/**
+ * Add what Luck can be spent on to the menu of chat cards
+ *
+ * The menu is made once for the whole chat log, but cards may have been made with different mechanics. So this adds what
+ * every mechanic offers, and each card only shows its own.
  *
  * @param {ContextMenuEntry[]} options
- * @return {Promise<void>}
  */
-export async function add_push_luck(options) {
-    options.push({
-        label: 'Push Your Luck',
-        icon: '<i class="fas fa-dice"></i>',
-        visible: html => !!html.querySelector('.test-json'),
-        onClick: async (event, html) => {
-            // Recreate test object from json
-            const test = Test.from_json(JSON.parse(html.querySelector('.test-json').value));
-
-            // Check for ownership
-            if (!test?.actor?.isOwner)
-                return ui.notifications.warn("You can't Push Your Luck for this character.");
-
-            // Check for enough luck
-            if (test?.actor?.system?.scores?.luck?.value <= 0)
-                return ui.notifications.warn("The character doesn't have enough Luck.");
-
-            // Add additional boon, mark luck tag and re-evaluate
-            test.boons++;
-            if (system_setting('stress', false))
-                test.stress_boons++;
-            test.use_luck = true;
-            await test.evaluate()
-
-            // Decrement luck
-            test.actor.update({'system.scores.luck.value': test.actor.system.scores.luck.value - 1});
-
-            // Apply any immediate test consequences
-            await test.apply_effects();
-
-            // Display the new chat card
-            await test.to_chat({ whisper: html.classList.contains('whisper'), rolls: [test.results] });
-        }
-    });
+export function add_luck_options(options) {
+    for (const mechanic of Object.values(MECHANICS))
+        for (const { name, icon, run } of mechanic.luck_options())
+            options.push({
+                label: name,
+                icon: `<i class="${icon}"></i>`,
+                visible: html => {
+                    const json = html.querySelector('.test-json')?.value;
+                    return !!json && get_mechanic(JSON.parse(json).mechanic) === mechanic;
+                },
+                onClick: async (event, html) => {
+                    const test = card_test(html);
+                    if (can_spend_luck(test, name)) await run(test, html);
+                }
+            });
 }
 
 /**
@@ -154,7 +165,7 @@ export async function add_edit_test(options) {
         visible: html => game.user.isGM && !!html.querySelector('.test-json'),
         onClick: (event, html) => {
             const message_id = html.dataset.messageId;
-            const test = Test.from_json(JSON.parse(html.querySelector('.test-json').value));
+            const test = card_test(html);
 
             // Open edit dialog
             open_dialog({
