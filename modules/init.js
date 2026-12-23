@@ -8,7 +8,7 @@ import { SagaMachineItem } from "./item/item.js";
 import { SkillSheet, TraitSheet, OriginSheet, PathSheet, ConsequenceSheet, PhysicalItemSheet, AmbitionSheet,
     ActionSheet } from "./item/item-sheet.js";
 import { create_active_effect, create_item, delete_active_effect, delete_item, drop_actor_sheet_data,
-    get_chat_log_entry_context, hotbar_drop, pre_delete_active_effect, pre_update_combat,
+    get_chat_log_entry_context, hotbar_drop, mark_session, pre_delete_active_effect, pre_update_combat,
     render_chat_message, update_actor, update_item } from "./system/hooks.js";
 import { sm_test_macro } from "./system/macros.js";
 import { localize_image, saga_machine_path } from "./system/utils.js";
@@ -85,6 +85,10 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         CONFIG.specialStatusEffects.INCAPACITATED = 'unconscious';
         CONFIG.specialStatusEffects.INVISIBLE = 'hidden'
         game.sagamachine.standard_consequences = CONFIG.statusEffects.map(s => s.name);
+
+        // Mark which session each change is made from (must be registered before the other hooks)
+        for (const type of ['Actor', 'Item', 'ActiveEffect'])
+            for (const operation of ['preCreate', 'preUpdate', 'preDelete']) Hooks.on(`${operation}${type}`, mark_session);
 
         // Register hooks
         Hooks.on('updateActor', update_actor);

@@ -3,6 +3,35 @@ import { create_hotbar_macro } from "./macros.js";
 import { add_apply_damage, add_edit_test, add_push_luck, attach_test_data, drop_chat_damage } from "./chat.js";
 
 /**
+ * Identifies this browser tab, since the same user may be logged in from more than one
+ *
+ * @type {string}
+ */
+const SESSION_ID = foundry.utils.randomID();
+
+/**
+ * Mark a change as being made from this session. Foundry passes the options along to every client.
+ *
+ * Run before a document is created, updated or deleted: Hooks.on('preCreateItem'), etc.
+ *
+ * @param {...*} args - The hook's arguments, which always end with the options and the user's ID
+ */
+export function mark_session(...args) {
+    args.at(-2).saga_machine_session = SESSION_ID;
+}
+
+/**
+ * Was this change made from this session? Used so that anything done in response to a change is only done once.
+ *
+ * @param {{saga_machine_session: string|undefined}} options
+ * @param {string} id - The ID of the user who made the change
+ * @return {boolean}
+ */
+function from_this_session(options, id) {
+    return game.user.id === id && (options.saga_machine_session ?? SESSION_ID) === SESSION_ID;
+}
+
+/**
  * Run every time an actor is updated: Hooks.on('updateActor')
  *
  * @param {SagaMachineActor} actor
@@ -13,11 +42,11 @@ import { add_apply_damage, add_edit_test, add_push_luck, attach_test_data, drop_
  */
 export async function update_actor(actor, change, options, id) {
     // Add or remove Hindered consequences for encumbrance
-    if (game.user.id === id && actor.type === 'character')
+    if (from_this_session(options, id) && actor.type === 'character')
         await actor.encumbrance_consequences();
 
     // Update the combat initiative if the actor has changed its turn type
-    if (game.user.id === id && game.combat && (game.user.isGM || actor.isOwner))
+    if (from_this_session(options, id) && game.combat && (game.user.isGM || actor.isOwner))
         game.combat.update_combatant_initiative(actor, change?.system?.fast_turn);
 }
 
@@ -33,17 +62,17 @@ export async function create_item(item, options, id) {
     /* Calls for items */
 
     // Add or remove Hindered consequences for encumbrance
-    if (game.user.id === id && item.parent && item.parent.type === 'character' && item.type === 'item')
+    if (from_this_session(options, id) && item.parent && item.parent.type === 'character' && item.type === 'item')
         await item.parent.encumbrance_consequences();
 
     // If this was dragged from a container, remove the container as a parent
-    if (game.user.id === id && item.parent && item.type === 'item' && item.system.parent)
+    if (from_this_session(options, id) && item.parent && item.type === 'item' && item.system.parent)
         await item.remove_from_container();
 
     /* Calls for consequences */
 
     // Sync consequences with status effects
-    if (game.user.id === id && item.type === "consequence" && item.parent)
+    if (from_this_session(options, id) && item.type === "consequence" && item.parent)
         await sync_status(item.parent);
 }
 
@@ -60,13 +89,13 @@ export async function update_item(item, change, options, id) {
     /* Calls for items */
 
     // Add or remove Hindered consequences for encumbrance
-    if (game.user.id === id && item.parent && item.parent.type === 'character' && item.type === 'item')
+    if (from_this_session(options, id) && item.parent && item.parent.type === 'character' && item.type === 'item')
         await item.parent.encumbrance_consequences();
 
     /* Calls for consequences */
 
     // Sync consequences with status effects
-    if (game.user.id === id && item.type === "consequence" && item.parent)
+    if (from_this_session(options, id) && item.type === "consequence" && item.parent)
         await sync_status(item.parent);
 }
 
@@ -82,13 +111,13 @@ export async function delete_item(item, options, id) {
     /* Calls for items */
 
     // Add or remove Hindered consequences for encumbrance
-    if (game.user.id === id && item.parent && item.parent.type === 'character' && item.type === 'item')
+    if (from_this_session(options, id) && item.parent && item.parent.type === 'character' && item.type === 'item')
         await item.parent.encumbrance_consequences();
 
     /* Calls for consequences */
 
     // Sync consequences with status effects
-    if (game.user.id === id && item.type === "consequence" && item.parent)
+    if (from_this_session(options, id) && item.type === "consequence" && item.parent)
         await sync_status(item.parent);
 }
 
@@ -102,7 +131,7 @@ export async function delete_item(item, options, id) {
  */
 export async function create_active_effect(effect, options, id) {
     // If this is a status applied directly from the UI
-    if (game.user.id === id && !effect.origin && effect.statuses?.size && effect.target)
+    if (from_this_session(options, id) && !effect.origin && effect.statuses?.size && effect.target)
         await add_effect_from_ui(effect);
 }
 
@@ -135,7 +164,7 @@ export function pre_delete_active_effect(effect, options, id) {
  */
 export async function delete_active_effect(effect, options, id) {
     // If this is a status applied directly from the UI
-    if (game.user.id === id && !options.keep_consequence && !effect.origin && effect.statuses?.size && effect.target)
+    if (from_this_session(options, id) && !options.keep_consequence && !effect.origin && effect.statuses?.size && effect.target)
         await remove_effect_from_ui(effect);
 }
 
