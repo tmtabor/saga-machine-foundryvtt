@@ -16,6 +16,7 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 
 ### Fixed
 - A total of exactly half the target number is now a critical failure, as in the rules. Before, it had to be less than half.
+- Pushing your luck on an attack keeps its target, so the new card says Hit or Miss instead of Success or Failure.
 - Removing all of a card's effects with Edit Results now removes them.
 - Numbers that were saved as text in older worlds no longer cause wrong scores, such as a Strength of 7 and an Endurance of 6 making a Health of 76.
 

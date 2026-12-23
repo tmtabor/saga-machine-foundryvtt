@@ -165,10 +165,17 @@ test.describe('attacks', () => {
         await expect(card).toContainText('Hit! Margin 2');
         await expect(card.locator('.damage')).toHaveText('5');
 
+        // Pushing it keeps the target
+        await set_dice(gm, 2, 9);
+        await choose_from_menu(gm, card, 'Push Your Luck');
+        const again = test_cards(gm, 'Str-11').nth(1);
+        await expect(again).toContainText('Target: Goon (Defense 11)');
+        await expect(again).toContainText('Hit! Margin 3');
+
         // Armor 3 with Pierce 1 stops 2
         await gm.evaluate(uuid => { fromUuidSync(uuid).object.control(); }, target);
         await gm.evaluate(() => Promise.all([...foundry.applications.instances.values()].filter(w => w.document).map(w => w.close())));
-        await choose_from_menu(gm, card, 'Apply Damage');
+        await choose_from_menu(gm, test_cards(gm, 'Str-11').first(), 'Apply Damage');
         await expect.poll(async () => (await conditions(gm, goon)).consequences).toEqual(['Wound 3']);
     });
 });
@@ -209,6 +216,47 @@ test.describe('Push Your Luck', () => {
         await expect(player.locator('#notifications')).toContainText("can't Push Your Luck for this character");
         await settle(player, gm);
         expect(await get(gm, alice, 'system.scores.luck.value')).toBe(2);
+    });
+});
+
+test.describe('chat cards from before 0.9.0', () => {
+    /** Send a card as version 0.8.0 saved it: a Strength test with a boon and a Stress boon, that rolled 4, 4 and 3 */
+    async function old_card(gm) {
+        const alice = await create_actor(gm, { name: 'Alice', system: { scores: { luck: { value: 2 } } } });
+        await gm.evaluate(uuid => {
+            const json = { _actor: { uuid }, _label: 'Str-20', target: null, target_score: null, critical: false, evaluated: true,
+                margin: 7, pairs: 4, results: { _evaluated: true, _formula: '3d10kh', _total: 8, _terms: [
+                    { result: 4, active: true, discarded: false }, { result: 4, active: true, discarded: false },
+                    { result: 3, active: false, discarded: true }] },
+                skill_value: 0, stat_value: 5, success: false, randomizer: 8, total: 13, use_pair: true, stressed: 0, panic: false,
+                stat: 'strength', skill: null, boons: 2, banes: 0, modifier: 0, stress_boons: 1, tn: 20, effects: [],
+                effects_evaluated: true };
+            return ChatMessage.create({ flavor: '<h4 class="action">Str-20</h4>',
+                content: `<h4 class="dice-total">13</h4><input type="hidden" class="test-json" value='${JSON.stringify(json)}' />` });
+        }, alice);
+        await open_sidebar(gm, 'chat');
+        return { alice, card: test_cards(gm, 'Str-20') };
+    }
+
+    test('can have their results edited', async ({ gm }) => {
+        const { card } = await old_card(gm);
+        await choose_from_menu(gm, card, 'Edit Results');
+        await window_titled(gm, 'Edit Results').getByRole('button', { name: 'OK' }).click();
+        await expect(card.locator('.tag')).toHaveText(['Strength +5', 'Pairs!', 'Edited']);
+        await expect(total(card)).toHaveText('13');
+        await expect(card.locator('.part-total')).toHaveText('8');
+        await expect(card.locator('.die')).toHaveText(['4', '4', '3']);
+        await expect(card.locator('.die.discarded')).toHaveText(['3']);
+    });
+
+    test('can be pushed', async ({ gm }) => {
+        const { alice, card } = await old_card(gm);
+        await set_dice(gm, 4, 5, 10, 6);
+        await choose_from_menu(gm, card.first(), 'Push Your Luck');
+        await expect(card.nth(1)).toContainText('Result: Failure! Margin 5');
+        await expect(total(card.nth(1))).toHaveText('15');
+        await expect_all_dice_rolled(gm);
+        await expect.poll(() => get(gm, alice, 'system.scores.luck.value')).toBe(1);
     });
 });
 

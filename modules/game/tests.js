@@ -5,6 +5,9 @@ import { Effect } from "./damage.js";
 import { ActionHelper } from "../item/item.js";
 import { CharacterHelper } from "../actor/actor.js";
 import { open_dialog } from "../system/dialog.js";
+import { active_mechanic, get_mechanic } from "./mechanics/index.js";
+import { DiceMechanic } from "./mechanics/dice.js";
+import { PAIRS, panics } from "./mechanics/rules/unified.js";
 
 /**
  * Register Handlebars helpers for test dialog
@@ -63,8 +66,13 @@ export class Test {
     critical = false;
     evaluated = false;
     margin = null;
-    pairs = null;
-    results = null;
+    mechanic = null;        // The ID of the ActionMechanic that resolves this test
+    draws = [];             // The dice or cards, as plain data
+    combo = null;           // Such as Pairs!
+    joker = false;          // Whether a joker was used
+    results = null;         // The Foundry roll. Only for dice that were just rolled, and only used by their mechanic.
+    skill_boons = 0;        // Boons and banes from the skill itself, which some mechanics use instead of adding its rank
+    skill_banes = 0;
     skill_value = 0;
     stat_value = 0;
     success = false;
@@ -81,6 +89,7 @@ export class Test {
      */
     constructor(dataset) {
         Object.assign(this, dataset);
+        this.mechanic ??= active_mechanic().id;
         this.validate();
     }
 
@@ -168,52 +177,19 @@ export class Test {
     }
 
     /**
-     * Generate the roll string for the test, canceling out boons and banes
+     * The rules that resolve this test
      *
-     * @returns {string}
+     * @return {ActionMechanic}
      */
-    roll_syntax() {
-        const total = this.boons - this.banes;
-        if (total === 0) return '1d10';
-        else if (total > 0) return `${total + 1}d10kh1`;
-        else return `${total * -1 + 1}d10kl1`;
-    }
+    get rules() { return get_mechanic(this.mechanic); }
 
     /**
-     * Take the roll results and look for pairs, adding them appropriately if there were boons
+     * How many boons are left after they cancel out with banes, or a negative number if there are more banes
      *
-     * @returns {[number, boolean]} - the individual value of the highest pair, whether a pair should be used
+     * @return {number}
      */
-    make_pairs() {
-        // If there weren't any boons, there are no pairs
-        if (this.banes >= this.boons) return [null, false];
-
-        // Find the highest pair
-        const found = [];
-        let highest_pair = 0;
-        for (let i of this.results.dice[0].results) {
-            if (found.includes(i.result) && i.result > highest_pair) highest_pair = i.result;
-            found.push(i.result);
-        }
-
-        // Is the highest pair better than the highest result?
-        const use_pair = highest_pair * 2 > this.results.total;
-
-        // Set the total and discards in the roll results
-        let pairs = false;
-        if (highest_pair * 2 > this.results.total) {
-            pairs = highest_pair;
-            this.results._total = highest_pair * 2;
-            let active = 0;
-            for (let i of this.results.dice[0].results) {
-                if (i.result === highest_pair && active < 2) {
-                    i.discarded = false;
-                    active++;
-                } else i.discarded = true;
-            }
-        }
-
-        return [highest_pair, use_pair];
+    net_boons() {
+        return this.boons + this.skill_boons - this.banes - this.skill_banes;
     }
 
     /**
@@ -250,30 +226,19 @@ export class Test {
     }
 
     /**
-     * Calculate the total of the test
-     *
-     * @returns {[number, number, number, number]} - total, randomizer, stat, skill values
+     * Look up the actor's stat (or score) and skill, and what they do under these rules
      */
-    calc_total() {
+    look_up_abilities() {
         // Look up the stat or score value
-        let stat = this.stat ? (this.stat in (this.actor.system?.stats || []) ?
+        const stat = this.stat ? (this.stat in (this.actor.system?.stats || []) ?
             this.actor.system?.stats[this.stat].value : this.actor.system?.scores[this.stat].value) : 0;
 
-        // Get the skill rank
-        const relevant_skill = !!this.skill; // There is a skill for this test
-        const skill = relevant_skill && this.skill !== 'Unskilled' ? // If falsy, the actor is unskilled
-            this.lookup_skill() : 0;
+        // Get the skill rank. If 0, the actor is unskilled.
+        const rank = this.skill && this.skill !== 'Unskilled' ? this.lookup_skill() : 0;
 
-        // Halve the stat in the case of unskilled tests
-        if (relevant_skill && !skill) stat = Math.floor(stat / 2);
-
-        // Which is greater? The highest pair or the highest single die
-        const randomizer = this.pairs ?
-            (this.pairs * 2 > this.results.total ? this.pairs * 2 : this.results.total) : this.results.total;
-
-        // Return the total
-        const total = randomizer + stat + skill + this.modifier;
-        return [total, randomizer, stat, skill];
+        const effect = this.rules.skill_effect(this, stat, rank);
+        Object.assign(this, { stat_value: effect.stat, skill_value: effect.skill,
+            skill_boons: effect.boons, skill_banes: effect.banes });
     }
 
     /**
@@ -285,14 +250,8 @@ export class Test {
             // Get the Stressed value
             const stressed = CharacterHelper.stress(this.actor) || 0;
 
-            // Get the Stress dice
-            const stress_dice = this.stress_boons ? this.results.dice[0].results.slice(this.stress_boons * -1): [];
-
             // Check for Panic
-            let panic = false;
-            for (let i of stress_dice)
-                if (i.result <= stressed) panic = true;
-
+            const panic = panics(this.draws, stressed);
             return [stressed, panic];
         }
         // Not using stress, no panic
@@ -305,7 +264,8 @@ export class Test {
      * @returns {[number, SagaMachineActor|null, string|number]} - TN value, target actor, TN string (defense, willpower)
      */
     lookup_tn() {
-        if (typeof this.tn !== 'string') return [this.tn, null, null];
+        // Already known, such as when Luck is spent on a test that was made earlier
+        if (typeof this.tn !== 'string') return [this.tn, this.target, this.target_score];
 
         const is_defense = this.tn.toLowerCase() === 'defense';
         const is_willpower = this.tn.toLowerCase() === 'willpower';
@@ -321,66 +281,34 @@ export class Test {
     }
 
     /**
-     * Did the dice turn up double 1's?
-     *
-     * @returns {boolean}
-     */
-    double_ones() {
-        let one_count = 0;
-        for (let i of this.results.dice[0].results)
-            if (i.result === 1) one_count++;
-        return one_count >= 2;
-    }
-
-    /**
-     * Calculate the margin of success or failure from the TN and total
-     *
-     * @returns {[boolean, boolean, number]} -  is success?, is critical?, margin
-     */
-    calc_margin() {
-        // Handle unknown TN
-        if (!this.tn) return [null, null, null];
-
-        // Calculate margin, success and criticals
-        let margin = Math.abs(this.total - this.tn);
-        let success = this.total >= this.tn;
-        let critical = margin >= this.tn || this.total <= this.tn / 2;
-
-        // Also check for double 1's on a bane being a critical failure
-        if (this.banes > this.boons && this.double_ones()) {
-            if (success) {
-                success = false;
-                margin = 0;
-            }
-            critical = true;
-        }
-
-        return [success, critical, margin];
-    }
-
-    /**
      * Evaluate the test
      *
-     * @returns {Test}
+     * @returns {Promise<Test>}
      */
     async evaluate() {
-        // Perform the roll and get the results
-        const roll_str = this.roll_syntax();
-        const roll = new Roll(roll_str);
-        this.results = await roll.evaluate();
-
-        // Make pairs and calculate the total
-        [this.pairs, this.use_pair] = this.make_pairs();
-        [this.total, this.randomizer, this.stat_value, this.skill_value] = this.calc_total();
+        // Look up the stat and skill first, since some rules turn skills into boons
+        this.look_up_abilities();
+        this.draws = await this.rules.draw(this);
+        this.resolve();
         [this.stressed, this.panic] = this.check_stress();
+
+        // Do anything that follows from the result, mark as evaluated and return
+        await this.rules.after_test(this);
+        this.evaluated = true;
+        return this;
+    }
+
+    /**
+     * Work out the result from the dice or cards that have been drawn
+     */
+    resolve() {
+        const { draws, randomizer, combo, joker } = this.rules.resolve(this, this.draws);
+        Object.assign(this, { draws, randomizer, combo, joker, use_pair: combo === PAIRS });
+        this.total = randomizer + this.stat_value + this.skill_value + this.modifier;
 
         // Determine success, critical and calculate the margin
         [this.tn, this.target, this.target_score] = this.lookup_tn();
-        [this.success, this.critical, this.margin] = this.calc_margin();
-
-        // Mark as evaluated and return
-        this.evaluated = true;
-        return this;
+        Object.assign(this, this.rules.outcome(this));
     }
 
     /**
@@ -478,7 +406,7 @@ export class Test {
         if (!!this.skill && this.skill !== 'Unskilled') tags += `<span class="tag">${this.skill} +${this.skill_value}</span>`;
         if (this.skill && this.skill_value === 0) tags += '<span class="tag">Unskilled</span>';
         if (!!this.tags && this.tags.length) this.tags.forEach(t => tags += `<span class="tag">${t}</span>`);
-        if (this.use_pair) tags += '<span class="tag">Pairs!</span>';
+        if (this.combo) tags += `<span class="tag">${this.combo}</span>`;
         if (this.use_luck) tags += `<span class="tag">${luck_label}</span>`;
         if (this.edited) tags += '<span class="tag">Edited</span>';
 
@@ -492,28 +420,6 @@ export class Test {
     }
 
     /**
-     * Generate the expanded roll for the test, to be output as a card in chat
-     *
-     * @returns {string}
-     */
-    dice_html() {
-        const use_stress = system_setting('stress', false);
-        let to_return = '<ol class="dice-rolls">';
-        for (let i = 0; i < this.results.dice[0].results.length; i++) {
-            const die = this.results.dice[0].results[i];
-            const discarded = die.discarded ? 'discarded' : '';
-
-            let stress = use_stress && i >= this.results.dice[0].results.length - this.stress_boons ? 'stress' : '';
-            if (use_stress && die.result <= this.stressed) stress += ' panic';
-
-            to_return += `<li class="roll die d10 ${discarded} ${stress}">${die.result}</li>`;
-        }
-
-        to_return += '</ol>';
-        return to_return;
-    }
-
-    /**
      * Return the "content" portion of the test's chat card
      *
      * @return {string}
@@ -523,21 +429,22 @@ export class Test {
         const skill_span = this.skill_value ? `+ <span title="Skill">${this.skill_value}</span>` : '';
         const modifier_span = this.modifier ? `+ <span title="Modifier">${this.modifier}</span>` : '';
         const test_json = JSON.stringify(Test.to_json(this));
+        const formula = this.rules.formula(this);
 
         return `
             <div class="dice-roll">
                 <div class="dice-result">
                     <div class="dice-formula">
-                        ${this.results.formula} ${skill_span} ${stat_span} ${modifier_span}
+                        ${formula} ${skill_span} ${stat_span} ${modifier_span}
                     </div>
                     <div class="dice-tooltip">
                         <section class="tooltip-part">
                             <div class="dice">
                                 <header class="part-header flexrow">
-                                    <span class="part-formula">${this.results.formula}</span>
-                                    <span class="part-total">${this.results.total}</span>
+                                    <span class="part-formula">${formula}</span>
+                                    <span class="part-total">${this.randomizer}</span>
                                 </header>
-                                ${this.dice_html()}
+                                <ol class="dice-rolls">${this.rules.draws_html(this)}</ol>
                             </div>
                         </section>
                     </div>
@@ -564,7 +471,7 @@ export class Test {
         await ChatMessage.create({
             content: this.content(),
             flavor: this.flavor(),
-            rolls: rolls ? rolls : (whisper ? [] : [this.results]),  // Foundry 12: Setting rolls may interfere with whisper functionality
+            rolls: rolls ? rolls : (whisper ? [] : this.rules.rolls(this)),  // Foundry 12: Setting rolls may interfere with whisper functionality
             speaker: ChatMessage.getSpeaker({ actor: this.actor }),
             whisper: whisper ? game.users.filter(u => u.isGM || u.character?.id === this.actor?.id ).map(u => u.id) : []
         });
@@ -597,14 +504,8 @@ export class Test {
                 json[key] = effect_json;
             }
 
-            // Special handling for results
-            else if (key === 'results')
-                json[key] = {
-                    _evaluated: value._evaluated,
-                    _formula: value._formula,
-                    _total: value._total,
-                    _terms: value.terms[0].results
-                };
+            // The dice or cards
+            else if (key === 'draws') json[key] = value;
         }
 
         return json;
@@ -633,16 +534,12 @@ export class Test {
             // Special handling for effects
             else if (key === 'effects') dataset[key] = value;
 
-            // Special handling for results
-            else if (key === 'results') {
-                dataset[key] = new Roll(value._formula);
-                dataset[key]._evaluated = value._evaluated;
-                dataset[key]._formula = value._formula;
-                dataset[key]._total = value._total;
-                dataset[key].terms = [new foundry.dice.terms.Die({faces: 10})];
-                dataset[key].terms[0].results = value._terms;
-            }
+            // The dice or cards
+            else if (key === 'draws') dataset[key] = value;
         }
+
+        // Cards from before there was a choice of mechanic
+        if (!obj.mechanic) Object.assign(dataset, { mechanic: DiceMechanic.id, ...DiceMechanic.read_old_card(obj) });
 
         return new Test(dataset);
     }
