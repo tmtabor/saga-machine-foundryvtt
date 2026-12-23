@@ -33,6 +33,9 @@ Foundry is still working on "V15 Prototype 1" (checked 2026-12-22), so this list
 - **Keep supporting v14** until the v16 work is finished. Every change here must work in v14.
 - **Convert one sheet at a time.** V1 and V2 sheets can run side by side in v14 and v15, so the system stays usable throughout.
 - **Keep the current look and behavior.** This is not a redesign.
+- **Foundry's V2 title bar is fine.** Options such as "Sheet" move into its menu. The inside of each window stays the same.
+- **This is the start of 0.9.0.** List noticeable changes under 0.9.0 in `CHANGELOG.md`. Leave the version number alone until `sos2e` is updated too, since both always match.
+- **Tickets 1 to 13 are being done now.** `sos2e` is updated closer to the release of 0.9.0. Ticket 14 waits for v15.
 - **No jQuery in converted code.** V2 windows pass plain page elements. No plan to remove jQuery from Foundry was found, so other jQuery code can wait.
 
 ## Context for every ticket
@@ -139,6 +142,8 @@ The compendiums that have content were last saved in Foundry v12. In `packs/cons
 
 - Overrides the V1-only methods `_getSubmitData()` and `_onSubmit()`.
 - Removes the temporary effect fields, merges the form into a temporary item, and saves the parent's whole list.
+
+Keep how tags are saved: several can be typed before they are saved on leaving the box, closing the sheet adds one that is still being typed, and they are always saved as a list.
 
 It also has two selects that share the name `system.stat`, Tagify boxes for modifiers and properties, and a list of effect rows.
 
