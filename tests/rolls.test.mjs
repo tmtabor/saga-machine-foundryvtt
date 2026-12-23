@@ -76,3 +76,72 @@ test('damage', async t => {
             assert.match(effect.apply().message, new RegExp(`data-pierce="${pierce}">${damage}<`));
         });
 });
+
+/** Make an attack against targets with these Defenses, with a stat of 5 */
+async function attack(dice, defenses, { properties = '', value = '8', tn = 'Defense', ...data } = {}) {
+    const targets = [];
+    for (const [i, defense] of defenses.entries()) {
+        const actor = await make_character();
+        Object.assign(actor, { uuid: `Actor.${i}`, name: `Cultist ${i}` });
+        Object.assign(actor.system.scores.defense, { tn: defense });
+        targets.push({ actor });
+    }
+    globalThis.game.user = { targets: new Set(targets) };
+    globalThis.fromUuidSync = uuid => targets.find(({ actor }) => actor.uuid === uuid)?.actor ?? null;
+    const test = await roll(dice, { tn, effects: [{ type: 'damage', value, damage_type: 'sm', when: 'success', target: 'target' }], ...data });
+    await test.apply_effects({ properties });
+    return test;
+}
+
+test('attacks on several targets', async t => {
+    // [dice, Defenses, options, [success, critical, margin, damage of each hit] for each target], with a stat of 5
+    const cases = {
+        'are compared with each': [[8], [11, 14, 6], {}, [true, false, 2, 10], [false, false, 1], [true, true, 7, 15]],
+        'reduce the damage of an area miss, as in the example of a grenade':
+            [[4], [11, 6], { properties: 'Grenade, Str 3' }, [false, false, 2, 6], [true, false, 3, 11]],
+        'never deal less than 0': [[1], [16], { properties: 'Cone 9', value: '4' }, [false, true, 10, 0]],
+        'halve Feeble damage after the margin': [[4], [11, 6], { properties: 'Blast 2, Feeble' }, [false, false, 2, 3], [true, false, 3, 5]],
+        'add automatic hits for each': [[10], [4, 9, 16], { properties: 'Auto 5', value: '5', }, [true, true, 11, 16, 11, 6],
+            [true, false, 6, 11, 6], [false, false, 1]],
+        'may all be critical misses': [[1, 1], [4, 6], { banes: 1 }, [false, true, 0], [false, true, 0]]
+    };
+    for (const [name, [dice, defenses, data, ...expected]] of Object.entries(cases))
+        await t.test(name, async () => {
+            const { outcomes } = await attack(dice, defenses, data);
+            assert.deepEqual(outcomes.filter(o => !o.shared).map(o => [o.success, o.critical, o.margin, ...o.hits().map(h => h.damage)]), expected);
+        });
+
+    await t.test('only make the first hit critical, and never a miss', async () => {
+        const auto = await attack([10], [4], { properties: 'Auto 5' });
+        assert.deepEqual(auto.outcomes[0].hits().map(h => h.critical), [true, false, false]);
+        const miss = await attack([1], [16], { properties: 'Blast 2' });
+        assert.deepEqual([miss.outcomes[0].critical, miss.outcomes[0].hits()[0].critical], [true, false]);
+    });
+
+    await t.test('say how much ammo was used once', async () => {
+        const { outcomes } = await attack([8], [4, 9], { properties: 'Auto 5' });
+        assert.deepEqual(outcomes.map(o => o.effects_html().includes('consumes 5 shots')), [false, false, true]);
+    });
+
+    await t.test('stun on a hit, or an area miss that deals damage', async () => {
+        const stunned = async properties => (await attack([4], [6, 11, 18], { properties, value: '8' }))
+            .outcomes.map(o => o.effects_html().includes('Stunned'));
+        globalThis.game.items = [];
+        assert.deepEqual(await stunned('Stun'), [true, false, false]);
+        assert.deepEqual(await stunned('Stun, Grenade'), [true, true, false]);
+    });
+
+    await t.test('count tokens with the same actor once', async () => {
+        const { actor } = { actor: Object.assign(await make_character(), { uuid: 'Actor.same', name: 'Same' }) };
+        actor.system.scores.defense.tn = 6;
+        globalThis.game.user = { targets: new Set([{ actor }, { actor }]) };
+        assert.equal((await roll([4], { tn: 'Defense' })).outcomes.length, 1);
+    });
+
+    await t.test('have no result for a target without a TN', async () => {
+        const { outcomes } = await attack([8], [0, 6]);
+        assert.deepEqual([outcomes[0].success, outcomes[0].hits()], [null, []]);
+        assert.match(outcomes[0].result_html(), /no Defense TN yet/);
+        assert.equal(outcomes[1].success, true);
+    });
+});

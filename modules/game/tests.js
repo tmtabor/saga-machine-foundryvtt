@@ -2,6 +2,7 @@ import Tagify from "../libraries/tagify.min.js";
 import { capitalize, parse_skill, system_setting, test_label, token_actor, saga_machine_path } from "../system/utils.js";
 import { ModifierSet } from "./modifiers.js";
 import { Effect } from "./damage.js";
+import { Outcome } from "./outcomes.js";
 import { ActionHelper } from "../item/item.js";
 import { CharacterHelper } from "../actor/actor.js";
 
@@ -57,11 +58,16 @@ export class Test {
     _actor = null;
     _label = null;
 
+    outcomes = [];          // The result against each target
+    properties = [];
+
+    // These are copied from the first outcome, for macros and callbacks
     target = null;
     target_score = null;
     critical = false;
-    evaluated = false;
     margin = null;
+
+    evaluated = false;
     pairs = null;
     results = null;
     skill_value = 0;
@@ -299,62 +305,38 @@ export class Test {
     }
 
     /**
-     * Look up the Defense or Willpower TN of the targeted token
+     * Find who or what the test is against
      *
-     * @returns {[number, SagaMachineActor|null, string|number]} - TN value, target actor, TN string (defense, willpower)
+     * @returns {Outcome[]} - One for each target, or a single one if there are none. They don't have their results yet.
      */
-    lookup_tn() {
-        if (typeof this.tn !== 'string') return [this.tn, null, null];
+    find_outcomes() {
+        // Already known, such as when Luck is spent on a test that was made earlier
+        if (this.outcomes.length) return this.outcomes.filter(outcome => !outcome.shared);
 
-        const is_defense = this.tn.toLowerCase() === 'defense';
-        const is_willpower = this.tn.toLowerCase() === 'willpower';
-        if (!is_defense && !is_willpower) return false;
+        if (typeof this.tn !== 'string') return [new Outcome(this, { tn: this.tn ?? null })];
+        if (!['defense', 'willpower'].includes(this.tn.toLowerCase())) throw new Error(`Unknown TN: ${this.tn}`);
 
-        const actor = game?.user?.targets?.values()?.next()?.value?.actor;
-        const scores = actor?.system?.scores;
-        if (!scores) return [null, null, null];
-
-        // Set properties and return
-        const tn = is_defense ? scores.defense.tn : scores.willpower.tn;
-        return [tn, actor, this.tn];
+        // Several tokens may share one actor
+        const actors = new Set([...game?.user?.targets ?? []].map(token => token.actor).filter(actor => actor));
+        if (!actors.size) return [new Outcome(this)];
+        return [...actors].map(actor => Outcome.against(this, actor, this.tn));
     }
 
     /**
-     * Did the dice turn up double 1's?
+     * Did the dice turn up double 1's on a bane?
      *
      * @returns {boolean}
      */
-    double_ones() {
-        let one_count = 0;
-        for (let i of this.results.dice[0].results)
-            if (i.result === 1) one_count++;
-        return one_count >= 2;
+    is_double_ones() {
+        return this.banes > this.boons && this.results.dice[0].results.filter(i => i.result === 1).length >= 2;
     }
 
     /**
-     * Calculate the margin of success or failure from the TN and total
-     *
-     * @returns {[boolean, boolean, number]} -  is success?, is critical?, margin
+     * Copy the first outcome to the test itself, for macros and callbacks
      */
-    calc_margin() {
-        // Handle unknown TN
-        if (!this.tn) return [null, null, null];
-
-        // Calculate margin, success and criticals
-        let margin = Math.abs(this.total - this.tn);
-        let success = this.total >= this.tn;
-        let critical = margin >= this.tn || this.total < this.tn / 2;
-
-        // Also check for double 1's on a bane being a critical failure
-        if (this.banes > this.boons && this.double_ones()) {
-            if (success) {
-                success = false;
-                margin = 0;
-            }
-            critical = true;
-        }
-
-        return [success, critical, margin];
+    copy_first_outcome() {
+        const { tn, target, score, success, critical, margin } = this.outcomes[0];
+        Object.assign(this, { tn, target, target_score: score, success, critical, margin });
     }
 
     /**
@@ -374,8 +356,9 @@ export class Test {
         [this.stressed, this.panic] = this.check_stress();
 
         // Determine success, critical and calculate the margin
-        [this.tn, this.target, this.target_score] = this.lookup_tn();
-        [this.success, this.critical, this.margin] = this.calc_margin();
+        this.outcomes = this.find_outcomes().map(outcome => outcome.resolve());
+        if (this.outcomes.length > 1) this._label = test_label(this.stat, this.skill, this.outcomes[0].score);
+        this.copy_first_outcome();
 
         // Mark as evaluated and return
         this.evaluated = true;
@@ -389,61 +372,30 @@ export class Test {
      * @return {Promise<void>}
      */
     async apply_effects(dataset) {
-        if (!this.effects) this.effects = []; // Init effects, if needed
-        const properties = dataset?.properties || this.properties || [];
-        if (!this.effects_evaluated) {
-            // Handle extra hits and shots from the Auto property
-            if (ActionHelper.has_property(properties, 'Auto')) {
-                const base_attack = this.basic_attack_damage() || {value: 0, damage_type: 'sm'};
-                for (let m_count = this.margin - 5; m_count > 0; m_count -= 5)
-                    this.effects.push(new Effect({
-                        type: 'damage',
-                        value: base_attack.value,
-                        damage_type: base_attack.damage_type,
-                        margin: m_count,
-                        when: 'success',
-                        target: 'target',
-                        properties: properties
-                    }, this));
-                this.effects.push(new Effect({
-                    type: 'message',
-                    key: 'Ammo',
-                    value: `Automatic fire consumes ${ActionHelper.property_value(properties, 'Auto')} shots.`
-                }, this));
-            }
+        this.effects ||= [];
+        this.properties = ActionHelper.parse_properties(dataset?.properties || this.properties);
 
-            // Handle the Stun property
-            if (ActionHelper.has_property(properties, 'Stun'))
-                this.effects.push(new Effect({
-                    type: 'consequence',
-                    name: 'Stunned',
-                    when: 'success',
-                    target: 'target'
-                }, this));
+        const effects = [...this.effects];
+        if (ActionHelper.has_property(this.properties, 'Auto'))
+            effects.push(new Effect({
+                type: 'message',
+                key: 'Ammo',
+                value: `Automatic fire consumes ${ActionHelper.property_value(this.properties, 'Auto')} shots.`
+            }, this));
 
-            const ordering = ['defense', 'damage', 'consequence', 'message'];
-            this.effects.sort((a, b) => {
-                if (ordering.indexOf(a.type) > ordering.indexOf(b.type)) return 1;
-                if (ordering.indexOf(a.type) < ordering.indexOf(b.type)) return -1;
-                if (ordering.indexOf(a.type) === ordering.indexOf(b.type)) return 0;
-            });
-            this.effects_evaluated = true;
+        // With several targets, only show once what isn't about any of them
+        const targets = this.outcomes.filter(outcome => !outcome.shared);
+        const is_shared = effect => targets.length > 1 && effect.when === 'always' &&
+            (effect.type === 'message' || effect.type === 'defense' && effect.target === 'self');
+        for (const outcome of targets) outcome.apply_effects(effects.filter(effect => !is_shared(effect)));
+
+        const shared_effects = effects.filter(is_shared);
+        this.outcomes = targets;
+        if (shared_effects.length) {
+            const shared = new Outcome(this, { shared: true });
+            shared.apply_effects(shared_effects);
+            this.outcomes.push(shared);
         }
-
-        // Apply effects
-        const when = this.success ? 'success' : (this.tn ? 'failure' : 'always');
-        for (let c of this.effects) c.apply(when, dataset);
-    }
-
-    /**
-     * Get the test's first 'damage' type Effect object, return null is no matches
-     *
-     * @return {Effect|null}
-     */
-    basic_attack_damage() {
-        const damage_effects = this.effects.filter(c => c.type === 'damage');
-        if (damage_effects.length) return damage_effects[0];
-        else return null;
     }
 
     /**
@@ -452,21 +404,11 @@ export class Test {
      * @return {string}
      */
     flavor() {
-        // Create target and result messages
-        const target_message = this.target ?
-            `<div><strong>Target:</strong> ${this.target.name} (${capitalize(this.target_score)} ${this.tn})</div>` : '';
-        const success_message = (this.critical ? 'Critical ' : '') +
-            (this.target_score ? (this.success ? 'Hit!' : 'Miss!') : (this.success ? 'Success!' : 'Failure!'));
-        const success_class = (this.critical ? 'critical ' : '') + (this.success ? 'success' : 'failure');
-        const result_message = this.tn ?
-            `<div><strong>Result:</strong> <span class="${success_class}">${success_message}</span> Margin ${this.margin}</div>` : '';
-
-        // Create the effect message, if any
-        let effect_message = '';
-        if (this.panic) effect_message += '<div><strong>Panic:</strong> <span class="panic">Make a Panic test!</span></div>';
-        if (this.effects)
-            for (let c of this.effects)
-                effect_message += c.message;
+        // Show each target separately, or everything together if there is only one
+        const panic = this.panic ? '<div><strong>Panic:</strong> <span class="panic">Make a Panic test!</span></div>' : '';
+        const sections = this.outcomes.length > 1 ?
+            [...this.outcomes.map(outcome => outcome.result_html() + outcome.effects_html()), panic].filter(Boolean) :
+            this.outcomes.map(outcome => outcome.result_html() + panic + outcome.effects_html());
 
         // Get the label for Luck
         const luck_label = system_setting('luck_label', 'Luck');
@@ -483,9 +425,7 @@ export class Test {
 
         // Return the result
         return `<h4 class="action">${this.label}</h4>
-                ${target_message} 
-                ${result_message} 
-                ${effect_message}
+                ${sections.map(section => `<div class="outcome">${section}</div>`).join('<hr />')}
                 <hr />
                 <div class="tags">${tags}</div>`;
     }
@@ -521,7 +461,8 @@ export class Test {
         const stat_span = this.stat_value ? `+ <span title="Stat">${this.stat_value}</span>` : '';
         const skill_span = this.skill_value ? `+ <span title="Skill">${this.skill_value}</span>` : '';
         const modifier_span = this.modifier ? `+ <span title="Modifier">${this.modifier}</span>` : '';
-        const test_json = JSON.stringify(Test.to_json(this));
+        // Names may have quotes in them
+        const test_json = JSON.stringify(Test.to_json(this)).replaceAll('&', '&amp;').replaceAll("'", '&#39;');
 
         return `
             <div class="dice-roll">
@@ -596,6 +537,9 @@ export class Test {
                 json[key] = effect_json;
             }
 
+            else if (key === 'outcomes') json[key] = value.map(outcome => outcome.to_json());
+            else if (key === 'properties') json[key] = value;
+
             // Special handling for results
             else if (key === 'results')
                 json[key] = {
@@ -630,7 +574,7 @@ export class Test {
             }
 
             // Special handling for effects
-            else if (key === 'effects') dataset[key] = value;
+            else if (key === 'effects' || key === 'properties') dataset[key] = value;
 
             // Special handling for results
             else if (key === 'results') {
@@ -643,7 +587,17 @@ export class Test {
             }
         }
 
-        return new Test(dataset);
+        // Cards from before a test could have several targets only saved the effects after adding to them
+        if (!obj.outcomes) {
+            dataset.properties = obj.effects?.find(effect => effect.properties?.length)?.properties ?? [];
+            const has = property => ActionHelper.has_property(dataset.properties, property);
+            dataset.effects = obj.effects?.filter(({ type, margin, key, name }) =>
+                !(has('Auto') && (type === 'damage' && margin || key === 'Ammo')) && !(has('Stun') && name === 'Stunned'));
+        }
+
+        const test = new Test(dataset);
+        test.outcomes = Outcome.from_card(obj, test);
+        return test;
     }
 }
 

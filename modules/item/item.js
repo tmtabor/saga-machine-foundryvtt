@@ -151,6 +151,16 @@ export class ActionHelper {
     }
 
     /**
+     * Returns whether this is an area attack, which deals reduced damage on a miss
+     *
+     * @param {string|string[]} properties
+     * @return {boolean}
+     */
+    static is_area(properties) {
+        return ['Blast', 'Cone', 'Grenade'].some(property => ActionHelper.has_property(properties, property));
+    }
+
+    /**
      * Returns whether the character meets the strength requirements for the attack
      *
      * @param dataset

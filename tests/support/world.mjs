@@ -503,4 +503,5 @@ export function test_cards(page, label) {
 export async function choose_from_menu(page, target, label) {
     await target.click({ button: 'right' });
     await page.locator('#context-menu').getByText(label, { exact: true }).click();
+    await expect(page.locator('#context-menu')).toHaveCount(0);     // It takes a moment to close
 }

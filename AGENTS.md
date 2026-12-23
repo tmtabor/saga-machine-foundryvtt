@@ -35,6 +35,7 @@ Item types: `skill`, `trait`, `origin`, `path`, `consequence`, `item`, `ambition
 - **Actions** are stored as plain data in `system.actions` of the item that provides them, not as separate documents. They can also be items of an actor.
 - **Consequences and statuses:** a consequence is an item. Each standard one has a matching status (active effect) on the actor. Whichever is added or removed, `hooks.js` and `consequences.js` do the same to the other. One that falls to 0 is deleted. Defeated is only a status.
 - **Finding a consequence** (`find_consequence()`) looks at the actor, then the world, then the compendiums, and otherwise makes a blank one. It never creates items in the world.
+- **Tests with several targets:** a `Test` has an `Outcome` for each target (`game/outcomes.js`), with its own TN, margin and effects. The chat card saves them, and Apply Damage reads them from there. The same fields on the `Test` are only a copy of the first.
 - **Modifiers** are text in active effects, such as `name=Toughness&percent=50*@rank`, added to `system.modifiers.*`. `ModifierSet.parse()` does the math.
 - **Hooks run on every connected client**, including another tab of the same user. Anything done in response must be done once: check `from_this_session()` in `hooks.js`.
 - **Changes in quick succession** to the same actor go through `run_in_order()`, so that each sees the results of the last. Damage, encumbrance and status matching depend on this.
@@ -48,6 +49,7 @@ Get expected values from the printed rules, never from what the code returns. `p
 - Always round down.
 - Order for scores: add flat modifiers, then apply Toughness, then doublings and halvings. Separate doublings multiply, so two give x4.
 - Frail is a flat -4 Health.
+- Attacks with Blast, Cone or Grenade deal their base damage minus the margin on a miss.
 - Boons keep the highest die and banes the lowest. With net boons, a pair adds both dice.
 - A test is critical if the margin is at least the TN, or the total is less than half of the TN. Double 1s with net banes is a critical failure.
 - Move is never less than 1. Natural armor counts only when no armor is worn.

@@ -10,6 +10,8 @@ export class Effect {
     target = 'self';    // Valid values are 'self' and 'target'
     when = 'always';    // Valid values are 'success', 'failure' and 'always'
     message = ''
+    damage = null;      // The damage to apply, and what it ignores, if this deals any
+    pierce = null;
 
     /**
      * Constant representing Ignores property
@@ -114,6 +116,7 @@ export class Effect {
      */
     apply(when = 'always', dataset) {
         if (!dataset) dataset = this;
+        Object.assign(this, { message: '', damage: null, pierce: null });   // It may have been applied before
 
         if (this.type === 'consequence' && this.right_time(when)) this.apply_consequence();
         if (this.type === 'damage' && this.right_time(when)) this.apply_damage(dataset);
@@ -156,7 +159,7 @@ export class Effect {
         // Calculate the damage
         let base_damage = this.base_damage();                         // Base damage
         let margin = this.margin ? Number(this.margin) :              // Get the margin
-            (this.test && this.test.margin ? Number(this.test.margin) : 0);
+            Number(this.test?.damage_margin ?? this.test?.margin ?? 0);
 
         // Handle the Ignores and Pierce properties
         this.properties = ActionHelper.parse_properties(dataset.properties);
@@ -169,6 +172,8 @@ export class Effect {
         // Handle the Feeble property
         if (ActionHelper.has_property(this.properties, 'Feeble'))
             damage = Math.floor(damage / 2);
+
+        Object.assign(this, { damage, pierce });
 
         // Get the damage type
         const damage_type = this.damage_type ? this.damage_type : '';

@@ -9,12 +9,16 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 **Requires Foundry v14.** Foundry v13 and earlier are no longer supported.
 
 ### Added
+- **Attack several targets at once.** The test is compared with the Defense or Willpower of every target. Each has its own result, damage and effects on the chat card, and its own section in Edit Results.
+- Attacks with the Blast, Cone or Grenade property deal damage on a miss, reduced by the margin.
+- Dropping an attack's chat card on the sheet of someone who wasn't targeted works out the damage from their own score, and asks before applying it.
 - Mark a combatant's turn as complete in the combat tracker.
 - GMs can drag combatants to reorder them within their part of the round.
 - Modifiers to starting Luck, natural armor, and modifiers to Bulky, all through active effects.
 - A test suite that checks the system against a real copy of Foundry. See "Testing" in the [README](README.md).
 
 ### Changed
+- Apply Damage applies to everyone targeted by the attack, instead of the selected tokens. Selected tokens are still used if the card has no target.
 - The defenses card groups PCs and NPCs in separate boxes, and only GMs can see it.
 - Only GMs can change the combat round.
 - Consequences are looked for on the actor, then in the world, then in the compendiums. Blank ones are no longer added to the world.
@@ -34,6 +38,9 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 - Hindered could be added more than once for the same encumbrance.
 - Healing a wound to 0 asked which wound to remove.
 - With several browser tabs open, each tab responded to the same change.
+- Pushing your luck on an attack lost its target.
+- A critical miss that dealt damage could cause a Grave Wound.
+- Changing one thing with Edit Results could add damage to an attack that missed.
 - Apply Damage and sharing out a stash's money failed when the canvas was disabled.
 
 **Scores and traits**

@@ -316,3 +316,9 @@
 .combat-tracker .combatant.drop-after::after {
   bottom: 0;
 }
+
+/* A section for each target may not fit on the screen */
+.saga-machine.edit-results {
+  max-height: 60vh;
+  overflow-y: auto;
+}
