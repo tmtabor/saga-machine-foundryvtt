@@ -36,7 +36,7 @@ test.describe('containers', () => {
         await item_row(sheet, 'Rope').dragTo(group(sheet, 'Backpack'));
         await expect(group(sheet, 'Backpack')).toContainText('Backpack (2/5)');
         await expect(item_row(group(sheet, 'Backpack'), 'Rope')).toBeVisible();
-        expect(await get(gm, rope, 'system.parent', true)).toBe(await get(gm, pack, 'id'));
+        expect(await get(gm, rope, 'system.container_id', true)).toBe(await get(gm, pack, 'id'));
 
         await item_row(sheet, 'Rope').dragTo(item_row(sheet, 'Lamp'));
         await expect(item_row(group(sheet, 'Gear'), 'Rope')).toBeVisible();
@@ -50,7 +50,7 @@ test.describe('containers', () => {
         const { alice, uuids: [backpack, rope], sheet } = await with_items(gm,
             item('Backpack', { properties: ['Container 5'] }), item('Rope'));
         const pack = await get(gm, backpack, 'id');
-        await update(gm, rope, { 'system.parent': pack });
+        await update(gm, rope, { 'system.container_id': pack });
         await expect(item_row(group(sheet, 'Backpack'), 'Rope')).toBeVisible();
         return { alice, pack, rope, sheet };
     }
@@ -59,7 +59,7 @@ test.describe('containers', () => {
         const { rope, sheet } = await with_packed_rope(gm);
         await item_row(group(sheet, 'Backpack'), 'Rope').locator('.item-remove').click();
         await expect(item_row(group(sheet, 'Gear'), 'Rope')).toBeVisible();
-        expect(await get(gm, rope, 'system.parent', true)).toBe(null);
+        expect(await get(gm, rope, 'system.container_id', true)).toBe(null);
     });
 
     test('what does not fit stays where it is', async ({ gm }) => {
@@ -67,17 +67,17 @@ test.describe('containers', () => {
             item('Anvil', { properties: ['Big 6'], carried: false }), item('Box', { quantity: 5, carried: false }));
         await item_row(sheet, 'Anvil').dragTo(group(sheet, 'Backpack'));
         await settle(gm);
-        expect(await get(gm, anvil, 'system.parent', true)).toBe(null);
+        expect(await get(gm, anvil, 'system.container_id', true)).toBe(null);
         await item_row(sheet, 'Box').dragTo(group(sheet, 'Backpack'));     // Exactly fills it
         await expect(group(sheet, 'Backpack')).toContainText('Backpack (5/5)');
-        expect(await get(gm, box, 'system.parent', true)).not.toBe(null);
+        expect(await get(gm, box, 'system.container_id', true)).not.toBe(null);
     });
 
     test('deleting one leaves what was inside', async ({ gm }) => {
         const { pack, rope, sheet } = await with_packed_rope(gm);
         await sheet.locator(`.items-header[data-id="${pack}"] .item-delete`).click();
         await expect(item_row(group(sheet, 'Gear'), 'Rope')).toBeVisible();
-        expect(await get(gm, rope, 'system.parent', true)).toBe(null);
+        expect(await get(gm, rope, 'system.container_id', true)).toBe(null);
         await expect(group(sheet, 'Backpack')).toHaveCount(0);
     });
 });
@@ -92,7 +92,7 @@ test.describe('encumbrance', () => {
             item('Ring', { properties: ['Neg'] }), item('Eye', { properties: ['Implant 2'] }),            // 0 each
             item('Coat', { properties: ['Worn', 'Big 4'], equipped: true }),                              // 0
             item('Tent', { properties: ['Big 9'], carried: false }));                                     // 0
-        await update(gm, lamp, { 'system.parent': await get(gm, pack, 'id') });
+        await update(gm, lamp, { 'system.container_id': await get(gm, pack, 'id') });
         expect(await get(gm, alice, 'system.scores.encumbrance.value')).toBe(6);
         expect(await get(gm, alice, 'system.scores.encumbrance.max')).toBe(8);
         const sheet = await open_sheet(gm, alice);

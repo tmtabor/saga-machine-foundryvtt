@@ -11,9 +11,12 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 
 ### Changed
 - The sheets of actors and items, and every dialog, use Foundry's newer kind of window, which has a new title bar. Its menu has options that used to be buttons, such as Sheet and Prototype Token. Foundry v16 will stop supporting the older kind.
+- The system defines its fields with data models instead of `template.json`, which Foundry v16 will stop supporting. Older worlds are converted as they load.
+- For macros and modules: the ID of an item's container is now `system.container_id` instead of `system.parent`. Foundry no longer saves fields that the system doesn't define. `plans/DATA_MODELS.md` lists them all.
 
 ### Fixed
 - Removing all of a card's effects with Edit Results now removes them.
+- Numbers that were saved as text in older worlds no longer cause wrong scores, such as a Strength of 7 and an Endurance of 6 making a Health of 76.
 
 ## 0.8.0 (unreleased)
 

@@ -14,7 +14,7 @@ Saga Machine Unified is a game system for [Foundry Virtual Tabletop](https://fou
 ## Structure
 
 ```
-system.json, template.json   The manifest, and the fields of every actor and item type
+system.json                  The manifest, including the list of actor and item types
 modules/                     Source code. main.js is the entry point, and init.js registers everything.
   actor/, item/              The document classes (scores, damage, encumbrance, etc.) and their sheets
   game/                      Tests (rolls), damage, consequences, modifiers, active effects and combat
@@ -38,7 +38,8 @@ Item types: `skill`, `trait`, `origin`, `path`, `consequence`, `item`, `ambition
 - **Modifiers** are text in active effects, such as `name=Toughness&percent=50*@rank`, added to `system.modifiers.*`. `ModifierSet.parse()` does the math.
 - **Hooks run on every connected client**, including another tab of the same user. Anything done in response must be done once: check `from_this_session()` in `hooks.js`.
 - **Changes in quick succession** to the same actor go through `run_in_order()`, so that each sees the results of the last. Damage, encumbrance and status matching depend on this.
-- **Containers:** an item inside one has the container's ID in `system.parent`.
+- **Data models:** `modules/system/data-models.js` has every field that is saved, explained in `plans/DATA_MODELS.md`. Foundry drops any other, so add new ones there. Calculated values are added to `system` when an actor or item is prepared.
+- **Containers:** an item inside one has the container's ID in `system.container_id`. A data model can't have a field named `parent`.
 - **The canvas may be disabled.** Then there is no `canvas.tokens`, so use `?.`.
 
 ## Rules that are easy to get wrong
@@ -97,4 +98,4 @@ To run one area: `npm run test:e2e -- damage -g "Pierce"`. Browser tests need a 
 
 ## Upcoming Foundry changes
 
-Foundry v16 removes `template.json`, which we still use. `plans/V15_READINESS.md` covers it.
+Nothing that Foundry has marked for removal is still used. `plans/V15_READINESS.md` has what to do when v15 is released.

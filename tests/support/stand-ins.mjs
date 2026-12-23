@@ -7,10 +7,30 @@ class Document {
     static migrateData(source) { return source; }
 }
 
+/** The fields of a data model, which only know what they start as */
+class Field {
+    static get _defaults() { return {}; }
+    constructor(options = {}) { Object.assign(this, this.constructor._defaults, options); }
+    start() { return this.initial; }
+}
+const field = initial => class extends Field { start() { return structuredClone(this.initial ?? initial); } };
+class SchemaField extends Field {
+    constructor(fields) { super(); this.fields = fields; }
+    start() { return start(this.fields); }
+}
+class ArrayField extends Field {
+    constructor(element, options) { super(options); }
+    start() { return []; }
+}
+
+/** What every field starts as */
+const start = fields => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.start()]));
+
 Object.assign(globalThis, {
     Actor: class extends Document {}, Item: class extends Document {}, ActiveEffect: class extends Document {},
     Combat: class extends Document {}, Combatant: class extends Document {},
-    foundry: { utils: { deepClone: structuredClone, setProperty(object, path, value) {
+    foundry: { abstract: { TypeDataModel: class {} }, data: { fields: { ArrayField, SchemaField, BooleanField: field(false),
+        HTMLField: field(''), NumberField: field(null), ObjectField: field({}), StringField: field('') } }, utils: { deepClone: structuredClone, setProperty(object, path, value) {
         const keys = path.split('.');
         const last = keys.pop();
         keys.reduce((o, key) => o[key] ??= {}, object)[last] = value;
@@ -20,15 +40,12 @@ Object.assign(globalThis, {
     test_settings: { level: 100, stress: false, luck_exp: false }
 });
 
-const { default: template } = await import('../../template.json', { with: { type: 'json' } });
+const { ACTOR_MODELS, ITEM_MODELS } = await import('../../modules/system/data-models.js');
 const { SagaMachineActor, CharacterHelper, VehicleHelper } = await import('../../modules/actor/actor.js');
 const { SagaMachineItem } = await import('../../modules/item/item.js');
 
 /** The data that a type starts with */
-function defaults(kind, type) {
-    const { templates = [], ...own } = template[kind][type];
-    return structuredClone(Object.assign({}, ...templates.map(name => template[kind].templates[name]), own));
-}
+const defaults = (kind, type) => start((kind === 'Actor' ? ACTOR_MODELS : ITEM_MODELS)[type].defineSchema());
 
 /**
  * An item with its properties calculated

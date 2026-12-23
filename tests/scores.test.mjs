@@ -79,7 +79,7 @@ test('encumbrance and container space', async t => {
         'software': [{ properties: ['Software 1'] }, 0, 0],
         'a load': [{ load: true }, 100, 100],
         'not carried': [{ carried: false }, 0, 1],
-        'inside a container': [{ parent: 'Backpack' }, 0, 1],
+        'inside a container': [{ container_id: 'Backpack' }, 0, 1],
         'worn': [{ properties: ['Worn', 'Big 2'], equipped: true }, 0, 2],
         'Worn, but not equipped': [{ properties: ['Worn', 'Big 2'] }, 2, 2]
     };

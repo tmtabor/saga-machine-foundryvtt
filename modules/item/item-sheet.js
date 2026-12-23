@@ -283,6 +283,7 @@ export class PhysicalItemSheet extends SagaMachineItemSheet {
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
         context.data.system.ITEM_AVAILABILITY = ITEM_AVAILABILITY;
+        context.data.system.properties = context.data.system.properties.join(', ');
         return context;
     }
 }

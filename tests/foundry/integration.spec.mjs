@@ -8,7 +8,20 @@ import { REPO } from '../support/server.mjs';
 import { chat_cards, create_actor, create_items, create_scene, get, open_sheet, open_sidebar, open_status_menu, test_cards, trait,
     update, window_titled } from '../support/world.mjs';
 
-const template = JSON.parse(fs.readFileSync(path.join(REPO, 'template.json'), 'utf8'));
+/** The template.json of version 0.8.0, whose fields worlds from before data models have */
+const template = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/fields-0.8.json'), 'utf8'));
+
+const is_object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** All fields of a type, including those from its templates */
+const fields = ({ templates }, { templates: names = [], ...own }) => {
+    const merge = (a, b) => {
+        for (const [key, value] of Object.entries(b))
+            a[key] = is_object(value) && is_object(a[key]) ? merge({ ...a[key] }, value) : value;
+        return a;
+    };
+    return names.map(name => templates[name]).concat(own).reduce(merge, {});
+};
 
 /** The hooks that every document passes through before it is changed, used to mark which session changed it */
 const marked = ['Actor', 'Item', 'ActiveEffect'].flatMap(type => [
@@ -159,16 +172,23 @@ test.describe('parts of the page we attach to', () => {
 });
 
 test.describe('stored data', () => {
-    /** All fields of a type, including those from its templates */
-    const fields = ({ templates }, { templates: names = [], ...own }) => {
-        const merge = (a, b) => {
-            for (const [key, value] of Object.entries(b))
-                a[key] = is_object(value) && is_object(a[key]) ? merge({ ...a[key] }, value) : value;
-            return a;
-        };
-        return names.map(name => templates[name]).concat(own).reduce(merge, {});
+    /** What is different since then. plans/DATA_MODELS.md has the reasons. */
+    const update_fields = (document, type, fields) => {
+        // These were always calculated, or empty
+        delete fields.full_name;
+        if (document === 'Actor') for (const name of ['ambitions', 'skills', 'traits', 'consequences', 'equipment']) delete fields[name];
+
+        // These were saved without being listed
+        if (type === 'character') fields.scores.willpower.roll = 0;
+        if (type === 'stash') fields.type = 'Stash';
+
+        if ('requirements' in fields) fields.requirements = '';
+        if ('parent' in fields) {
+            fields.container_id = fields.parent;
+            delete fields.parent;
+        }
+        return fields;
     };
-    const is_object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
     /** Give every field a value other than its default */
     const change = (value, key) => {
@@ -180,14 +200,14 @@ test.describe('stored data', () => {
         if (Array.isArray(value)) return ['modifier=1', 'modifier=2'];
         if (typeof value === 'number') return value + 3;
         if (typeof value === 'boolean') return !value;
-        if (key === 'parent') return 'abcdefgh12345678';
-        return value === null ? 7 : `${value} changed`;
+        if (key === 'container_id') return 'abcdefgh12345678';
+        return value === null ? 7 : `${value} changed`.trim();
     };
 
     for (const [document, { types, ...definition }] of Object.entries(template))
         for (const type of types)
             test(`every field of the ${type} ${document.toLowerCase()} survives a reload`, async ({ gm }) => {
-                const defaults = fields(definition, definition[type]);
+                const defaults = update_fields(document, type, fields(definition, definition[type]));
                 const changed = change(defaults);
                 const uuid = await gm.evaluate(async ({ document, type }) =>
                     (await CONFIG[document].documentClass.create({ name: 'Test', type })).uuid, { document, type });
@@ -197,6 +217,50 @@ test.describe('stored data', () => {
                 await reload(gm);
                 expect(await get(gm, uuid, 'system', true)).toEqual(changed);
             });
+});
+
+test.describe('values from older versions', () => {
+    /** Create a document as version 0.8.0 would have, without our data models */
+    const create_old = (gm, document, data) => gm.evaluate(async ({ document, data, defaults }) => {
+        const models = CONFIG[document].dataModels;
+        CONFIG[document].dataModels = {};
+        try {
+            const system = foundry.utils.mergeObject(defaults, data.system);
+            return (await CONFIG[document].documentClass.create({ ...data, system })).uuid;
+        }
+        finally { CONFIG[document].dataModels = models; }
+    }, { document, data, defaults: structuredClone(fields(template[document], template[document][data.type])) });
+
+    test('are converted, and never lost because one is wrong', async ({ gm }) => {
+        const item = await create_old(gm, 'Item', { name: 'Vest', type: 'item', system: { properties: 'Armor 3, Worn', cost: '45',
+            quantity: null, uses: '', tl: 'late', parent: 'abcdefgh12345678', group: 'Armors' } });
+        const trait = await create_old(gm, 'Item', { name: 'Tough', type: 'trait', system: { rank: '2', requirements: ['Str 5', 'End 5'] } });
+        const alice = await create_old(gm, 'Actor', { name: 'Alice', type: 'character',
+            system: { stats: { strength: { value: '7' }, endurance: { value: 6 } }, wealth: { money: '12.5' }, notes: '<p>Hello</p>' } });
+        await reload(gm);
+
+        expect(await get(gm, item, 'system', true)).toMatchObject({ properties: ['Armor 3', 'Worn'], cost: 45, quantity: 0,
+            uses: null, tl: 0, container_id: 'abcdefgh12345678', group: 'Armors' });
+        expect(await get(gm, trait, 'system', true)).toMatchObject({ rank: 2, requirements: 'Str 5, End 5' });
+        expect(await get(gm, alice, 'system', true)).toMatchObject({ wealth: { money: 12.5 }, notes: '<p>Hello</p>' });
+        // Not 76, from putting text together
+        expect(await get(gm, alice, 'system.scores.health.max')).toBe(13);
+    });
+
+    test('an item taken out of its container stays out', async ({ gm }) => {
+        const item = await create_old(gm, 'Item', { name: 'Rope', type: 'item', system: { parent: 'abcdefgh12345678' } });
+        await reload(gm);
+        await update(gm, item, { 'system.container_id': null });
+        await reload(gm);
+        expect(await get(gm, item, 'system.container_id', true)).toBe(null);
+    });
+});
+
+test('system.json lists every type that has a data model', async ({ gm }) => {
+    const { documentTypes } = JSON.parse(fs.readFileSync(path.join(REPO, 'system.json'), 'utf8'));
+    for (const document of ['Actor', 'Item'])
+        expect(await gm.evaluate(d => Object.keys(CONFIG[d].dataModels).sort(), document)).toEqual(
+            Object.keys(documentTypes[document]).sort());
 });
 
 test.describe('active effects', () => {

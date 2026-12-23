@@ -13,6 +13,7 @@ import { create_active_effect, create_item, delete_active_effect, delete_item, d
 import { sm_test_macro } from "./system/macros.js";
 import { localize_image, saga_machine_path } from "./system/utils.js";
 import { register_config, level_config, luck_exp_config, luck_label_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
+import { ACTOR_MODELS, ITEM_MODELS } from "./system/data-models.js";
 
 export function init_saga_machine({level = 100, luck_label = 'Luck', money_label = 'Money', 
     origin_label = 'Origin', path_label = 'Path', luck_exp = false, stress = false, theme = 'unified'} = {}) {
@@ -39,6 +40,10 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         CONFIG.ActiveEffect.documentClass = SagaMachineActiveEffect;
         CONFIG.Combatant.documentClass = SagaMachineCombatant
         CONFIG.Combat.documentClass = SagaMachineCombat
+
+        // Define the fields of every type of actor and item
+        Object.assign(CONFIG.Actor.dataModels, ACTOR_MODELS);
+        Object.assign(CONFIG.Item.dataModels, ITEM_MODELS);
 
         // Define custom UI classes
         CONFIG.ui.combat = SagaMachineCombatTracker;

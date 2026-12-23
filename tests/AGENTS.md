@@ -11,6 +11,7 @@ Read the main [AGENTS.md](../AGENTS.md) first. It has the commands and the rules
 - `support/fixtures.mjs`: the `gm` and `player` pages, `login` for other users, `second_tab()` and `reload()`.
 - `support/server.mjs`: starts Foundry with a temporary data folder.
 - `fixtures/old-world`: a world saved by version 0.6.0. Don't edit it. Tests open a copy.
+- `fixtures/fields-0.8.json`: the last `template.json`, with every field that worlds had before data models. Don't edit it.
 
 Use the existing helpers before writing new ones.
 
@@ -29,11 +30,11 @@ Use `*.test.mjs` if the rule is only math. Anything that depends on how Foundry 
 - **Each test makes its own data**, and passes alone and in any order. The world is emptied after each one.
 - **Any unexpected console error fails the test.** If a test causes one on purpose, use `test.use({ allowed_errors: [/message/] })`.
 - **The canvas is off by default**, to save time. Tests that use tokens need `test.use({ canvas: true })`.
-- **Select by label or a stable attribute**, not by window classes, since every window will be converted for Foundry v16.
+- **Select by label or a stable attribute**, not by window classes, which change with Foundry.
 
 ## Things that cause confusing failures
 
-- An item can only be put in a container after it is created. The system clears `system.parent` on new items.
+- An item can only be put in a container after it is created. The system clears `system.container_id` on new items.
 - Foundry may create several documents in a different order from the one given. `create_items()` returns them in the right order.
 - Foundry's older windows ignore their header buttons for the first half second. Use `close_window()`.
 - `npx playwright test <words>` matches the whole path, including the folders above the repo.

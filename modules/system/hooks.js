@@ -66,7 +66,7 @@ export async function create_item(item, options, id) {
         await item.parent.encumbrance_consequences();
 
     // If this was dragged from a container, remove the container as a parent
-    if (from_this_session(options, id) && item.parent && item.type === 'item' && item.system.parent)
+    if (from_this_session(options, id) && item.parent && item.type === 'item' && item.system.container_id)
         await item.remove_from_container();
 
     /* Calls for consequences */

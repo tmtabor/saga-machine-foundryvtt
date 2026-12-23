@@ -251,7 +251,7 @@ export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications
 	 */
 	gather_actions() {
 		const actions = this.items('action');
-		for (const item of this.actor.items.filter(item => item.system.actions?.length && !item.system.parent))
+		for (const item of this.actor.items.filter(item => item.system.actions?.length && !item.system.container_id))
 			for (const action of item.system.actions)
 				actions.push(new SagaMachineItem(action, { parent: item, parentCollection: item.collection }));
 		return actions;
@@ -302,8 +302,8 @@ export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications
 	 */
 	groups_and_containers({context, top_groups = ['Weapons', 'Armors'], blank = 'Miscellanea'}) {
 		const raw_groups = this.group_items(context.data.system.equipment,
-			i => i.system.parent || i.system.group, i => !i.system.container);
-		if (!context.data.system.equipment.filter(i => !i.system.parent && !i.system.container).length)
+			i => i.system.container_id || i.system.group, i => !i.system.container);
+		if (!context.data.system.equipment.filter(i => !i.system.container_id && !i.system.container).length)
 			raw_groups[blank] = []; // Add blank group if no non-container groups
 
 		const equipment_groups = []; // { name: String, container: null|Item, contents: Item[], encumbrance: Int, max: 0|Int }
@@ -499,16 +499,16 @@ export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications
 
 		// If dropped on a loose item group, remove the item from its container
 		if (!container_id) {
-			if (drop_item.system.parent) await drop_item.update({ 'system.parent': null });
+			if (drop_item.system.container_id) await drop_item.update({ 'system.container_id': null });
 			return;
 		}
 
 		// Do nothing if the item is already in this container, or is the container itself
-		if (drop_item.system.parent === container_id || drop_item.id === container_id) return;
+		if (drop_item.system.container_id === container_id || drop_item.id === container_id) return;
 
 		// Add the item to the container if it fits, otherwise leave it where it is
 		if (drop_item.system.container_encumbrance + Number(encumbrance) <= Number(max))
-			await drop_item.update({ 'system.parent': container_id });
+			await drop_item.update({ 'system.container_id': container_id });
 	}
 
 	/******************************
@@ -553,8 +553,8 @@ export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications
 		const item = this.clicked_item(event);
 		if (!item) return;
 		if (item.system.container) {
-			const contained = this.actor.items.filter(i => i.type === 'item' && i.system.parent === item.id);
-			await this.actor.updateEmbeddedDocuments("Item", contained.map(i => ({ _id: i.id, 'system.parent': null })));
+			const contained = this.actor.items.filter(i => i.type === 'item' && i.system.container_id === item.id);
+			await this.actor.updateEmbeddedDocuments("Item", contained.map(i => ({ _id: i.id, 'system.container_id': null })));
 		}
 		await item.delete();
 	}
@@ -565,7 +565,7 @@ export class SagaMachineActorSheet extends SagaMachineSheet(foundry.applications
 	 * @param {Event} event
 	 * @return {Promise<void>}
 	 */
-	async on_item_remove(event) { await this.clicked_item(event)?.update({ 'system.parent': null }); }
+	async on_item_remove(event) { await this.clicked_item(event)?.update({ 'system.container_id': null }); }
 
 	/**
 	 * Update an item when a field in its row is changed

@@ -2,7 +2,7 @@
 
 Prepare `saga-machine-foundryvtt` for the features Foundry removes in v15 and v16.
 
-Nothing here has been implemented yet. Each ticket below can be handed to a separate agent, along with everything above the "Tickets" heading.
+Tickets 1 to 13 are done, on the branch `v15-readiness` for version 0.9.0. Ticket 14 waits for v15. `sos2e` has not been updated yet: see the end of ticket 13. Each ticket below can be handed to a separate agent, along with everything above the "Tickets" heading.
 
 ## Summary
 
@@ -227,6 +227,14 @@ Known to be saved but missing from `template.json`: `scores.willpower.roll`, wri
 - `sos2e` must list the same types in its own `system.json` before it takes this change.
 
 **Done when:** the older world and every compendium entry open with no stored value lost or changed, and all scores match the previous version.
+
+**Done.** `DATA_MODELS.md` has the fields, and the few that were dropped on purpose. An item's `system.parent` had to be renamed to `system.container_id`.
+
+**What `sos2e` needs when it takes this change:**
+- Copy `documentTypes` from our `system.json` into its own. Without it, Foundry won't recognize any of our types.
+- Delete its `template.json`, a link to ours, which no longer exists.
+- Load `styles/windows.css` if it lists its own stylesheets, and rebuild its `dist/`.
+- Run `values from older versions` and the upgrade checks against a copy of a world that was made with it.
 
 ### 14. Test on v15
 

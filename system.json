@@ -12,6 +12,23 @@
     "author": "Thorin Tabor",
     "esmodules": ["dist/sagamachine.js"],
     "styles": [],
+    "documentTypes": {
+        "Actor": {
+            "character": { "htmlFields": ["notes", "gmnotes"] },
+            "stash": { "htmlFields": ["notes"] },
+            "vehicle": { "htmlFields": ["notes"] }
+        },
+        "Item": {
+            "skill": { "htmlFields": ["description"] },
+            "trait": { "htmlFields": ["description"] },
+            "origin": { "htmlFields": ["description"] },
+            "path": { "htmlFields": ["description"] },
+            "consequence": { "htmlFields": ["description"] },
+            "item": { "htmlFields": ["description"] },
+            "ambition": { "htmlFields": ["description"] },
+            "action": { "htmlFields": ["description"] }
+        }
+    },
     "packs": [
         {
             "name": "bestiary",

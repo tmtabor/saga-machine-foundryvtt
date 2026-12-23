@@ -116,7 +116,7 @@ export class SagaMachineItem extends Item {
      * @return {Promise<void>}
      */
     async remove_from_container() {
-        if (this.type === 'item') this.update({ 'system.parent': null });
+        if (this.type === 'item') this.update({ 'system.container_id': null });
     }
 }
 
@@ -364,7 +364,7 @@ export class ItemHelper {
      */
     static calc_encumbrance(item) {
         if (!item.system.carried) return 0;
-        if (item.system.parent) return 0;
+        if (item.system.container_id) return 0;
         if (item.system.equipped && item.system.properties.includes('Worn')) return 0;
         return item.system.unit_encumbrance * item.system.quantity;
     }

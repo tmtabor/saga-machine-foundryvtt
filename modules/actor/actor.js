@@ -55,7 +55,7 @@ export class SagaMachineActor extends Actor {
      * @override
      */
     getRollData() {
-        const data = super.getRollData();
+        const data = { ...super.getRollData() };
 
         // Copy stats and scores to the top level
         if (data.stats) {

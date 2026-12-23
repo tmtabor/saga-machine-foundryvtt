@@ -131,6 +131,7 @@ export const SagaMachineSheet = Base => class extends foundry.applications.api.H
     async _prepareContext(options) {
         const { document, isEditable } = this;
         const data = document.toObject(false);
+        data.system = foundry.utils.deepClone({ ...document.system });      // With the calculated values too
         const enriched = {};
         for (const path of this.constructor.RICH_TEXT)
             enriched[path] = await foundry.applications.ux.TextEditor.implementation.enrichHTML(

@@ -41,7 +41,7 @@ All packs are type `Item`.
 - **Creature traits:** the packet has none, so use the `sos2e-traits-creature` pack in `sos2e-core`. See ticket 8.
 - **Structure:** `tmtabor/sos2e-core` (private), for the manifest, import dialog and data format.
 - **Build scripts:** `tmtabor/sos2e-ready-made-heroes` (private), for `scripts/build.mjs` and `scripts/verify.mjs`.
-- **System:** `tmtabor/saga-machine-foundryvtt`. `template.json` defines every item field.
+- **System:** `tmtabor/saga-machine-foundryvtt`. `modules/system/data-models.js` defines every item field, and `plans/DATA_MODELS.md` explains them.
 
 To read an existing pack, extract a **copy** of it with `extractPack` from `@foundryvtt/foundryvtt-cli`. Opening a pack changes its files, and packs open in Foundry are locked.
 
@@ -209,17 +209,17 @@ Tickets 3-5 and 8-12 can run in parallel. Each owns its own source files.
 #### 2. Build and verify scripts
 
 1. Add `package.json` with `@foundryvtt/foundryvtt-cli` and the scripts `build` and `verify`.
-2. Source layout: `src/<pack>/*.json`, each file an array of items. Every item has a unique `key` and an optional `folder`. Authors write only the fields that matter, and the build fills in the defaults from the system's `template.json`, so copy that file into the repo.
+2. Source layout: `src/<pack>/*.json`, each file an array of items. Every item has a unique `key` and an optional `folder`. Authors write only the fields that matter, and Foundry fills in the defaults from the system's data models.
 3. `build.mjs` creates folders and compiles every pack in the manifest. An empty pack must still build.
 4. IDs are 16 characters hashed from the module ID, pack and `key`, as in `sos2e-ready-made-heroes`. Items, effects, actions and folders all need one. **They must stay the same between builds**, so worlds and links do not break.
 5. `verify.mjs` extracts the packs to a temporary folder and fails if:
    - An entry count differs from the expected one, which each content ticket adds.
    - A name repeats within a pack.
    - Text contains `XXX`, a stray backslash or a zero-width character.
-   - An effect's key is not in `template.json`, or it uses an unknown value or variable.
+   - An effect's key is not in the system's `modules/system/data-models.js`, or it uses an unknown value or variable.
    - A power or restricted skill action has a `skill` that differs from the item's name.
    - An image does not exist in the system or the module.
-6. `other.bulky` is not in `template.json` until BUG_FIXES ticket 5 is merged. Update the copy then.
+6. For `verify.mjs`, get the list of fields from a running Foundry, or copy it from `plans/DATA_MODELS.md`. The system no longer has a `template.json`.
 
 **Done when:** one sample item with a folder, an action and an effect builds, verifies and opens in Foundry. Building twice gives identical IDs. Each verify rule has been seen to fail on bad input.
 

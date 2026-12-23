@@ -17,7 +17,7 @@ export const FOUNDRY_LICENSE = path.resolve(process.env.FOUNDRY_LICENSE
     || path.join(os.homedir(), 'Library/Application Support/FoundryVTT/Config/license.json'));
 
 /** The parts of the repository that Foundry needs */
-const SYSTEM_FILES = ['dist', 'images', 'lang', 'packs', 'styles', 'templates', 'system.json', 'template.json',
+const SYSTEM_FILES = ['dist', 'images', 'lang', 'packs', 'styles', 'templates', 'system.json',
     'LICENSE.txt'];
 
 const GUARD = path.join(REPO, 'tests/support/guard.cjs');

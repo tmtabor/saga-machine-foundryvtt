@@ -1,11 +1,5 @@
 [
   {
-    "warning": "System template.json is deprecated",
-    "removed_in": 16,
-    "source": "package",
-    "used_by": "template.json"
-  },
-  {
     "warning": "The \"Saga Machine\" system's manifest contained the following unknown keys: \"templateVersion\", \"author\", \"gridDistance\", \"gridUnits\"",
     "removed_in": null,
     "source": "package",
