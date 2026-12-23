@@ -4,7 +4,7 @@ import { find_consequence } from "../game/consequences.js";
 import { median, run_in_order, system_setting } from "../system/utils.js";
 import { Effect, WoundFactory } from "../game/damage.js";
 import { apply_modifiers, ModifierSet } from "../game/modifiers.js";
-import { ActionHelper } from "../item/item";
+import { ActionHelper } from "../item/item.js";
 
 /**
  * The last hit being applied to each actor, by UUID
