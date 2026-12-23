@@ -34,6 +34,18 @@ export async function attach_test_data(html) {
 }
 
 /**
+ * Check whether the actor can take damage, giving a warning if it can't. Stashes have no Health or Armor.
+ *
+ * @param {SagaMachineActor} actor
+ * @return {boolean}
+ */
+function can_take_damage(actor) {
+    if (actor.type !== 'stash') return true;
+    ui.notifications.warn(`${actor.name} can't take damage.`);
+    return false;
+}
+
+/**
  * Apply damage from a chat card, dropped onto an actor's character sheet
  *
  * @param {SagaMachineActor} actor
@@ -41,7 +53,7 @@ export async function attach_test_data(html) {
  * @return {Promise<void>}
  */
 export async function drop_chat_damage(actor, data) {
-    if (data['hits'])
+    if (data['hits'] && can_take_damage(actor))
         for (let hit of data['hits'])
             await actor.apply_damage(hit['damage'], hit['damageType'], hit['critical'], hit['pierce']);
 }
@@ -54,10 +66,10 @@ export async function drop_chat_damage(actor, data) {
  */
 export async function add_push_luck(options) {
     options.push({
-        name: 'Push Your Luck',
+        label: 'Push Your Luck',
         icon: '<i class="fas fa-dice"></i>',
-        condition: html => !!$(html).find('.test-json').length,
-        callback: async html => {
+        visible: html => !!$(html).find('.test-json').length,
+        onClick: async (event, html) => {
             const $html = $(html);
             // Recreate test object from json
             const test = Test.from_json(JSON.parse($html.find('.test-json').val()));
@@ -97,10 +109,10 @@ export async function add_push_luck(options) {
  */
 export async function add_apply_damage(options) {
     options.push({
-        name: 'Apply Damage',
+        label: 'Apply Damage',
         icon: '<i class="fas fa-user-minus"></i>',
-        condition: html => !!$(html).find('.damage').length,
-        callback: html => {
+        visible: html => !!$(html).find('.damage').length,
+        onClick: (event, html) => {
             const $html = $(html);
             // Get all selected tokens
             let tokens = game?.canvas?.tokens?.controlled;
@@ -115,7 +127,7 @@ export async function add_apply_damage(options) {
             // For all valid actors
             for (let token of valid_tokens) {
                 let actor = token?.document?.actor || token;
-                if (actor && actor.isOwner) {
+                if (actor && actor.isOwner && can_take_damage(actor)) {
                     // Is the first hit a critical hit?
                     let critical = !!$html.find('.critical').length;
 
@@ -142,10 +154,10 @@ export async function add_apply_damage(options) {
  */
 export async function add_edit_test(options) {
     options.push({
-        name: 'Edit Results',
+        label: 'Edit Results',
         icon: '<i class="fa fa-edit"></i>',
-        condition: html => game.user.isGM,
-        callback: html => {
+        visible: html => game.user.isGM,
+        onClick: (event, html) => {
             const $html = $(html);
             const message_id = $html.data('messageId');
             const test = Test.from_json(JSON.parse($html.find('.test-json').val()));

@@ -239,6 +239,7 @@ export class SagaMachineActor extends Actor {
      * @returns {Promise<void>}
      */
     async apply_damage(damage, type, critical, pierce) {
+        if (this.type === 'stash') return;                       // Stashes have no Health or Armor
         return run_in_order(pending_damage, this.uuid, () => this.apply_hit(damage, type, critical, pierce));
     }
 

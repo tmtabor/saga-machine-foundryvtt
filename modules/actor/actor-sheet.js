@@ -593,20 +593,20 @@ export class SagaMachineActorSheet extends foundry.appv1.sheets.ActorSheet {
 
 		const items = [
 			{
-				name: origin_label,
+				label: origin_label,
 				icon: `<img class="menu-img" src="${saga_machine_path()}/images/defaults/origin.svg" />`,
-				condition: true,
-				callback: async (i) => {
+				visible: true,
+				onClick: async () => {
 					await this.actor.createEmbeddedDocuments("Item", [{ name: `New ${origin_label}`, type: 'origin' }]);
 					console.log(this);
 					return true;
 				}
 			},
 			{
-				name: path_label,
+				label: path_label,
 				icon: `<img class="menu-img" src="${saga_machine_path()}/images/defaults/path.svg" />`,
-				condition: true,
-				callback: async (i) => {
+				visible: true,
+				onClick: async () => {
 					await this.actor.createEmbeddedDocuments("Item", [{ name: `New ${path_label}`, type: 'path' }]);
 				}
       		}
