@@ -1,6 +1,6 @@
 # Saga Machine Unified (FoundryVTT)
 
-![Supported Foundry VTT versions](https://img.shields.io/badge/FoundryVTT%20Compatibility-V12-orange)
+![Supported Foundry VTT versions](https://img.shields.io/badge/FoundryVTT%20Compatibility-V14-orange)
 ![Latest Release](https://img.shields.io/github/v/release/tmtabor/saga-machine-foundryvtt?label=Latest%20Version)
 
 <a href="https://www.tabcreations.com/saga-machine/" target="_BLANK"><img src="https://www.tabcreations.com/media/uploads/tab/saga-machine-logo.png" alt="Saga Machine Logo" width="400"/></a>
