@@ -8,6 +8,12 @@ Versions are kept the same as those of [Shadows Over Sol 2e](https://github.com/
 
 ### Added
 - Links and inline rolls work in the descriptions of items and the notes of actors.
+- **Play with cards instead of dice.** Choose "Cards (Unified / SoS 2e)" for the new Action Mechanic setting. Dice are still the default.
+  - Every player's character has a deck, a discard pile and a hand, which is shown on the character sheet. The GM has a hand for all NPCs. Luck is the number of cards in hand.
+  - Push Your Luck plays a card from your hand in place of one on the table, and shows the new total before you decide.
+  - Using a joker is a critical failure. A button on its chat card then refreshes your hand.
+  - GMs have Start Session and Open GM Hand buttons in the Cards tab of the sidebar.
+  - With Stress on, discard a card on the character sheet to lower Stressed.
 
 ### Changed
 - The sheets of actors and items, and every dialog, use Foundry's newer kind of window, which has a new title bar. Its menu has options that used to be buttons, such as Sheet and Prototype Token. Foundry v16 will stop supporting the older kind.

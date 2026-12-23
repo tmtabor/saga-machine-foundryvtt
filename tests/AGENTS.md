@@ -7,7 +7,7 @@ Read the main [AGENTS.md](../AGENTS.md) first. It has the commands and the rules
 - `*.test.mjs`: rules and math, without Foundry. `support/stand-ins.mjs` has the few pieces of Foundry these need, and makes characters, vehicles and items.
 - `foundry/`: what the system needs from Foundry. When a new Foundry version breaks something, look here first. `deprecations.json` lists the known warnings.
 - `e2e/`: features, in a real browser. One file per area, named after it.
-- `support/world.mjs`: creating things, dice, sheets, chat and waiting. `support/combat.mjs`: combat.
+- `support/world.mjs`: creating things, dice, sheets, chat and waiting. `support/combat.mjs`: combat. `support/cards.mjs`: decks and hands.
 - `support/fixtures.mjs`: the `gm` and `player` pages, `login` for other users, `second_tab()` and `reload()`.
 - `support/server.mjs`: starts Foundry with a temporary data folder.
 - `fixtures/old-world`: a world saved by version 0.6.0. Don't edit it. Tests open a copy.
@@ -25,7 +25,7 @@ Use `*.test.mjs` if the rule is only math. Anything that depends on how Foundry 
 - **Real clicks** for the action being tested. Code may do the setup.
 - **No fixed delays and no retries.** Wait for the change itself. A test that only sometimes passes is a bug.
 - **Use `settle()` before checking that something did *not* happen.** Pass it every page involved.
-- **Set the dice** with `set_dice()`, then check `expect_all_dice_rolled()`. Set wound descriptions with `set_random()`.
+- **Set the dice** with `set_dice()`, then check `expect_all_dice_rolled()`. Set the cards with `set_deck()` and `set_hand()`, after `use_cards()`. Set wound descriptions with `set_random()`.
 - **Sheets redraw after every change.** Wait for one change to be saved before making the next. `edit_fields()` does this.
 - **Each test makes its own data**, and passes alone and in any order. The world is emptied after each one.
 - **Any unexpected console error fails the test.** If a test causes one on purpose, use `test.use({ allowed_errors: [/message/] })`.

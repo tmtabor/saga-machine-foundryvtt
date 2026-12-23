@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, reload, USERS } from '../support/fixtures.mjs';
+import { use_cards } from '../support/cards.mjs';
 import { REPO } from '../support/server.mjs';
 import { chat_cards, create_actor, create_items, create_scene, get, open_sheet, open_sidebar, open_status_menu, test_cards, trait,
     update, window_titled } from '../support/world.mjs';
@@ -24,7 +25,7 @@ const fields = ({ templates }, { templates: names = [], ...own }) => {
 };
 
 /** The hooks that every document passes through before it is changed, used to mark which session changed it */
-const marked = ['Actor', 'Item', 'ActiveEffect'].flatMap(type => [
+const marked = ['Actor', 'Item', 'ActiveEffect', 'Cards', 'Card'].flatMap(type => [
     [`preCreate${type}`, [type, 'Object', 'Object', 'user id']],
     [`preUpdate${type}`, [type, 'Object', 'Object', 'user id']],
     [`preDelete${type}`, [type, 'Object', 'user id']]
@@ -33,12 +34,19 @@ const marked = ['Actor', 'Item', 'ActiveEffect'].flatMap(type => [
 /** Every hook we listen to, and the arguments we use */
 const HOOKS = {
     ...Object.fromEntries(marked),
+    createActor: ['Actor', 'Object', 'user id'],
     updateActor: ['Actor', 'Object', 'Object', 'user id'],
+    deleteActor: ['Actor', 'Object', 'user id'],
     createItem: ['Item', 'Object', 'user id'],
     updateItem: ['Item', 'Object', 'Object', 'user id'],
     deleteItem: ['Item', 'Object', 'user id'],
     createActiveEffect: ['ActiveEffect', 'Object', 'user id'],
     deleteActiveEffect: ['ActiveEffect', 'Object', 'user id'],
+    createCard: ['Card', 'Object', 'user id'],
+    deleteCard: ['Card', 'Object', 'user id'],
+    updateCards: ['Cards', 'Object', 'Object', 'user id'],
+    deleteCards: ['Cards', 'Object', 'user id'],
+    renderCardsDirectory: ['Application', 'element'],
     preUpdateCombat: ['Combat', 'Object', 'Object', 'user id'],
     hotbarDrop: ['Application', 'Object', 'any'],
     renderChatMessageHTML: ['ChatMessage', 'element', 'Object'],
@@ -95,7 +103,14 @@ test('every hook fires with the arguments we use', async ({ gm }) => {
         await effect.update({ name: 'Tested' });
         await effect.delete();
         await item.delete();
+        const stack = await Cards.create({ name: 'Deck', type: 'deck' });
+        await stack.update({ name: 'Old Deck' });
+        const [card] = await stack.createEmbeddedDocuments('Card', [{ name: 'Ace', suit: 'spades', value: 1 }]);
+        await card.update({ sort: 1 });
+        await card.delete();
+        await stack.delete();
     }, alice);
+    await open_sidebar(gm, 'cards');
 
     // Combat
     await open_sidebar(gm, 'combat');
@@ -151,6 +166,15 @@ test.describe('parts of the page we attach to', () => {
         await expect(card).toHaveAttribute('data-message-id', id);
         await expect(card).toHaveAttribute('draggable', 'true');
         await expect(card).toHaveClass(/\bwhisper\b/);
+    });
+
+    test('Cards tab, and the artwork of a deck', async ({ gm, request, foundry }) => {
+        await use_cards([gm]);
+        await open_sidebar(gm, 'cards');
+        await expect(gm.locator('#cards .directory-header > .header-actions + .card-controls')).toHaveCount(1);
+        const images = await gm.evaluate(() => [...new Set(game.cards.getName('GM: Deck').cards.map(c => c.img))]);
+        expect(images).toHaveLength(54);
+        for (const image of images) expect((await request.get(`${foundry.url}/${image}`)).status(), image).toBe(200);
     });
 
     test('hotbar', async ({ gm }) => {

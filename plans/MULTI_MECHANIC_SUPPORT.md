@@ -4,6 +4,19 @@ Make the action mechanic configurable, so that a world can resolve tests with di
 
 Each ticket below can be handed to a separate agent, along with everything above the "Tickets" heading.
 
+## Status
+
+**Tickets 1-12 are done**, on the branch `multi-mechanic-support`, for 0.9.0: worlds can use SoS 2e cards. Still to do from ticket 12 is checking `sos2e`, which waits until 0.9.0 is nearly released. Tickets 13-18 (Age of Ambition) have not been started.
+
+What differs from the plan below:
+
+- **Which pool a stack belongs to** is a flag on the stack, not on the actor or in a hidden setting. Otherwise a copy of a character would share its cards.
+- **Every draw goes through the discard pile**, even into a hand. Foundry lets two people mark the same card as drawn, but refuses to put it in one stack twice. Which cards are left is worked out from what is in the hand and discard pile.
+- **New pools are dealt a hand at once**, so nobody has to wait for Start Session.
+- **`UnifiedMechanic`** has what `DiceMechanic` and `CardMechanic` share. Rolls are no longer saved in chat cards, only draws.
+- **Push Your Luck keeps the test's target.** Before, the new card forgot it.
+- **All of the work is on one branch**, so `dist/` is committed with each change, as AGENTS.md says. The notes under "Context" are from before the test suite and data models.
+
 ## Goals, in priority order
 
 | Priority | Setting ID | Mechanic | Source |
@@ -474,8 +487,8 @@ Agents should use the default unless this section has been updated.
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Can Push Your Luck replace a joker and avoid the critical failure? | Yes. Both card rules allow replacing any card on the table. |
-| 2 | In `cards`, are two aces with a bane a critical failure, like two 1s on dice? | Yes |
+| 1 | Can Push Your Luck replace a joker and avoid the critical failure? | **Decided: yes.** Both card rules allow replacing any card on the table. |
+| 2 | In `cards`, are two aces with a bane a critical failure, like two 1s on dice? | **Decided: yes** |
 | 3 | Does the Toolkit variant (boons and banes cancel) also apply to `aoa-dice`? | **Decided: yes**, and Push Your Luck is a reroll with an extra boon. |
 | 4 | In both AoA mechanics, does the limit of three boons and three banes apply before they cancel? | Yes |
 | 5 | Can a push in `aoa-dice` go beyond three boons? | No. The reroll is allowed, but the boons stay at three. |

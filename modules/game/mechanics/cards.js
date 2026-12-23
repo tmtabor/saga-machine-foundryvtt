@@ -89,6 +89,8 @@ export class CardMechanic extends UnifiedMechanic {
             `<label class="card-choice"><input type="radio" name="${name}" value="${value}" required
                 ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} />${card_html(card, faded ? ['discarded'] : [])}</label>`;
 
+        const chosen = form => ['replace', 'play'].map(name => form.querySelector(`[name=${name}]:checked`)?.value);
+
         // Suggest replacing the card that was used
         const suggested = test.draws.findIndex(draw => !draw.discarded && !is_final(draw));
         await open_dialog({
@@ -104,17 +106,22 @@ export class CardMechanic extends UnifiedMechanic {
                     ${hand.map(card => choice('play', card.id, read_card(card))).join('')}
                 </fieldset>
                 <p class="push-result">Choose a card from your hand.</p>`,
-            render: form => form.addEventListener('change', () => {
-                const { replace, play } = form.elements;
-                const card = pool.hand.cards.get(play.value);
-                if (replace.value === '' || !card) return;
-                const preview = this.replace_card(test, Number(replace.value), read_card(card));
-                form.querySelector('.push-result').innerHTML =
-                    `New total: <strong>${preview.total}</strong> (now ${test.total}) ${preview.result_html()}`;
-            }),
+            render: form => {
+                const button = form.querySelector('button[data-action=submit]');
+                button.disabled = true;     // Until both cards have been chosen
+                form.addEventListener('change', () => {
+                    const [replace, play] = chosen(form);
+                    const card = pool.hand.cards.get(play);
+                    if (!replace || !card) return;
+                    button.disabled = false;
+                    const preview = this.replace_card(test, Number(replace), read_card(card));
+                    form.querySelector('.push-result').innerHTML =
+                        `New total: <strong>${preview.total}</strong> (now ${test.total}) ${preview.result_html()}`;
+                });
+            },
             submit: form => {
-                const { replace, play } = form.elements;
-                return this.push(test, chat_card, Number(replace.value), play.value)
+                const [replace, play] = chosen(form);
+                return this.push(test, chat_card, Number(replace), play)
                     .catch(e => ui.notifications.error(e.message ?? e, { console: true }));
             }
         });
@@ -147,7 +154,7 @@ export class CardMechanic extends UnifiedMechanic {
     async push(test, chat_card, i, card_id) {
         const pool = await require_pool(test.actor);
         const card = pool.hand.cards.get(card_id);
-        const too_late = test.joker && pool.pending_joker !== test.id && test.draws[i].rank === 'joker';
+        const too_late = test.joker && pool.pending_joker !== test.id && test.draws[i].rank === 'joker' && !test.draws[i].discarded;
         if (!card || too_late || !await pool.discard([card_id]))
             return ui.notifications.warn(too_late ? 'The hand was already refreshed because of that joker.'
                 : 'That card is no longer in the hand.');

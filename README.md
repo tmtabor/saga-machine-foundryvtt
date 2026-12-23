@@ -117,6 +117,7 @@ Run the tests with the old version first, where they should all pass. Whatever t
 - Test margin and damage calculation that takes into account size, weapons, armor and traits.
 - Inventory management with support for dragging and dropping items into containers, as well as the calculation of total encumbrance.
 - Ability to edit and recalculate test results!
+- Resolve tests with dice, or with cards as in Shadows Over Sol 2e. Choose with the Action Mechanic setting.
 - Easily track Defense, Willpower, fast turns and slow turns in combat.
 - Automated consequences! Just drag and drop onto the character sheet!
 - Stat, skill and attack modifiers from traits and items.

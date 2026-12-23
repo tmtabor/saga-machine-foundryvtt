@@ -503,6 +503,9 @@ test.describe('Push Your Luck', () => {
         await settle(player, gm);
         await choose_from_menu(player, other, 'Push Your Luck');
         await expect(push(player).locator('[name=replace]')).toBeDisabled();
+        // With nothing that can be replaced, no card can be played
+        await push(player).locator('fieldset').last().getByText('9♦').click();
+        await expect(push(player).getByRole('button', { name: 'Play Card' })).toBeDisabled();
     });
 
     test('updates Defense, and uses the GM hand for NPCs', async ({ gm }) => {

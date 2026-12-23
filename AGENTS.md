@@ -18,6 +18,7 @@ system.json                  The manifest, including the list of actor and item 
 modules/                     Source code. main.js is the entry point, and init.js registers everything.
   actor/, item/              The document classes (scores, damage, encumbrance, etc.) and their sheets
   game/                      Tests (rolls), damage, consequences, modifiers, active effects and combat
+  game/mechanics/            How tests are resolved: with dice or cards. rules/ has the math, without Foundry.
   system/                    Hooks, chat card menu, settings, macros, and what all sheets and dialogs share
   libraries/                 Tagify, minified. Don't edit.
 templates/, styles/          Handlebars templates, and CSS. unified.css and sos.css are themes, chosen by a setting.
@@ -39,6 +40,8 @@ Item types: `skill`, `trait`, `origin`, `path`, `consequence`, `item`, `ambition
 - **Hooks run on every connected client**, including another tab of the same user. Anything done in response must be done once: check `from_this_session()` in `hooks.js`.
 - **Changes in quick succession** to the same actor go through `run_in_order()`, so that each sees the results of the last. Damage, encumbrance and status matching depend on this.
 - **Data models:** `modules/system/data-models.js` has every field that is saved, explained in `plans/DATA_MODELS.md`. Foundry drops any other, so add new ones there. Calculated values are added to `system` when an actor or item is prepared.
+- **Mechanics:** the `mechanic` setting chooses how new tests are resolved. `Test` leaves everything about dice or cards to an `ActionMechanic`, listed in `mechanics/index.js`. Each chat card saves its mechanic and its dice or cards as plain data, so it keeps working after the setting changes.
+- **Cards** (`card-pool.js`): each player's character has a deck, hand and discard pile, and all others use the GM's. The active GM creates them. Luck is a copy of the hand's size. Every card drawn goes through the discard pile, which keeps two people from drawing the same one.
 - **Containers:** an item inside one has the container's ID in `system.container_id`. A data model can't have a field named `parent`.
 - **The canvas may be disabled.** Then there is no `canvas.tokens`, so use `?.`.
 
@@ -51,6 +54,7 @@ Get expected values from the printed rules, never from what the code returns. `p
 - Frail is a flat -4 Health.
 - Boons keep the highest die and banes the lowest. With net boons, a pair adds both dice.
 - A test is critical if the margin is at least the TN, or the total is half of the TN or less. Double 1s with net banes is a critical failure.
+- With cards, pairs need the same rank, not the same value. A used joker is always a critical failure, and may still be replaced by pushing your luck until the hand is refreshed.
 - Move is never less than 1. Natural armor counts only when no armor is worn.
 - Lucky and Unlucky apply even when a score is in custom mode.
 - Only GMs may begin a round, and only GMs see the defenses card.

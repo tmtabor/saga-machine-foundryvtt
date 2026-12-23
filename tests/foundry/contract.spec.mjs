@@ -54,6 +54,8 @@ const CLASSES = {
 
 /** Everything else we use from Foundry by name */
 const FUNCTIONS = [
+    'Cards.prototype.pass',
+    'foundry.dice.MersenneTwister.random',
     'foundry.applications.api.DialogV2',
     'foundry.applications.api.DialogV2.prototype.render',
     'foundry.applications.api.HandlebarsApplicationMixin',
