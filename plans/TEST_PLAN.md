@@ -5,7 +5,7 @@ Build an automated test suite for `saga-machine-foundryvtt` that catches two kin
 1. Our own changes breaking existing Saga Machine behavior.
 2. A new Foundry version changing something the system relies on.
 
-Nothing here has been implemented yet. Each ticket below can be handed to a separate agent, along with everything above the "Tickets" heading.
+All 20 tickets have been implemented. See "Testing" in the [README](../README.md) for how to use the tests.
 
 ## Decisions
 
@@ -16,7 +16,7 @@ Nothing here has been implemented yet. Each ticket below can be handed to a sepa
 - **Playwright runs the browser tests**, as a development-only dependency.
 - **No screenshot comparisons for now.** They fail over harmless differences.
 
-## Where we are now
+## Where we were before this plan
 
 - `npm test` runs `tests/modifiers.test.mjs` and `tests/utils.test.mjs`. They cover modifier maths and skill-name parsing only.
 - Damage, tests, combat, consequences, sheets and chat have no permanent tests. They have been checked with throwaway browser scripts, which depend on fixed delays and a shared world. Reuse the ideas from those scripts, not the code.

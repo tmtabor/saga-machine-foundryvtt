@@ -37,6 +37,81 @@ Changes need to be made to the source code and then transpiled to a minified sta
 
 > npm run build
 
+## Testing
+
+Everything runs on your own computer. There are three groups of tests:
+
+| Command | Needs Foundry | Checks |
+|---|---|---|
+| `npm test` | No | Rules and math. Takes a second. |
+| `npm run test:foundry` | Yes | That Foundry still has everything the system relies on, and gives no new deprecation warnings |
+| `npm run test:e2e` | Yes | That everything works for GMs and players, in a real browser |
+| `npm run test:all` | Yes | All three |
+
+While working on a change, run `npm test` and the browser tests for that area. Run `npm run test:all` before merging into `main`, and whenever a new version of Foundry is released.
+
+### Setup
+
+1. Install [Node.js](https://nodejs.org/), then run `npm install`.
+2. Run `npx playwright install chromium` to download the browser used for the tests.
+3. Have the Node.js or desktop version of Foundry on your computer, with your license already accepted.
+4. Tell the tests where it is, if it isn't in the default location:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `FOUNDRY_APP` | The Foundry application folder: the one that contains `main.js` | `~/Downloads/Foundry Virtual Tabletop.app/Contents/Resources/app` |
+| `FOUNDRY_LICENSE` | The `license.json` to use | `~/Library/Application Support/FoundryVTT/Config/license.json` |
+
+The tests start their own copy of Foundry with a temporary data folder, which only your computer can reach, and delete it afterward. Your license is copied there. Nothing else in your normal Foundry data is read or changed, and you can leave Foundry open.
+
+### Running some of the tests
+
+```
+npm run test:e2e -- damage                     # Only tests/e2e/damage.spec.mjs
+npm run test:e2e -- damage -g "Pierce"         # Only the tests with this in their name
+npm run test:e2e -- damage --headed            # Watch the browser
+npm run test:e2e -- damage --repeat-each=3     # Check that they pass every time
+```
+
+Foundry loads `dist/`, not `modules/`, so the browser tests stop with a message if you haven't run `npm run build` since your last change.
+
+When a test fails, `test-results/` has a screenshot, the server's log and a trace of everything that happened. Open the trace with `npx playwright show-trace <path to trace.zip>`.
+
+### Testing another version of Foundry
+
+Keep each version in its own folder, and choose one with `FOUNDRY_APP`:
+
+```
+FOUNDRY_APP=~/foundry-15/resources/app npm run test:all
+```
+
+Run the tests with the old version first, where they should all pass. Whatever then fails with the new version is caused by Foundry. Look at failures from `test:foundry` first, since they often explain the others. Versions newer than `system.json` allows still work, as the limit is raised in the temporary copy.
+
+### Adding a test
+
+- Rules that are only math go in `tests/*.test.mjs`. Use `tests/support/stand-ins.mjs` to load modules that expect Foundry.
+- Everything else goes in the file for its area in `tests/e2e/`. Helpers for creating characters, setting dice, opening sheets and so on are in `tests/support/world.mjs` and `tests/support/combat.mjs`.
+- Every bug fix should have a test that fails without the fix. Break a new test's feature on purpose to be sure that the test notices.
+- Get the expected values from the rules, not from what the code returns.
+- Do what a user would. Setting up may be done with code, but click, type and drag for whatever is being tested.
+- Don't wait for a length of time. Wait for the change itself, or use `settle()` before checking that something did *not* happen.
+- Any error in the browser's console fails the test. If the test causes one on purpose, list it with `test.use({ allowed_errors: [/message/] })`.
+
+`tests/fixtures/old-world` is a small world saved by version 0.6.0, for checking that older worlds still open. It was made by `tests/support/make-old-world.mjs`.
+
+### Deprecation warnings
+
+`tests/foundry/deprecations.json` lists every warning Foundry gives about features it will remove. A warning that isn't on the list fails the test that caused it. Either fix its cause, or add an entry:
+
+| Field | Meaning |
+|---|---|
+| `warning` | How the warning begins |
+| `removed_in` | The version of Foundry that will remove the feature |
+| `source` | `browser` if it is in the browser's console, or `package` if Foundry lists it as a problem with the system |
+| `used_by` | Which part of the system causes it |
+
+`npm run test:foundry` also reports any entry that no longer happens, so that it can be deleted.
+
 ## Notable Features
 
 - Test margin and damage calculation that takes into account size, weapons, armor and traits.
