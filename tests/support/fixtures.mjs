@@ -1,5 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { is_deprecation, known_deprecation } from './deprecations.mjs';
 import { start_foundry } from './server.mjs';
 import { track_activity } from './world.mjs';
 
@@ -17,7 +18,8 @@ export const USERS = { GM: 'Gamemaster', ASSISTANT: 'Assistant', PLAYER: 'Player
  *   gm      - A page logged in as the GM. The world is emptied when a test that uses it ends.
  *   player  - A page logged in as the first player
  *
- * Any unexpected console error on any of these pages fails the test.
+ * Any console error on any of these pages fails the test, as does any deprecation warning that isn't in
+ * tests/foundry/deprecations.json
  */
 export const test = base.extend({
     /** Draw the canvas? It is slower, so only tests that use tokens need it: test.use({ canvas: true }) */
@@ -45,8 +47,8 @@ export const test = base.extend({
         });
 
         // Keep the server log for each failure
-        const problems = sessions.flatMap(s => s.problems.map(p => `[${s.name}] ${p}`))
-            .filter(p => !is_allowed(p, allowed_errors));
+        const problems = sessions.flatMap(s =>
+            s.problems.filter(p => !is_allowed(p, allowed_errors)).map(p => `[${s.name}] ${p}`));
         if (info.status !== info.expectedStatus || problems.length) {
             const file = info.outputPath('foundry.log');
             fs.writeFileSync(file, foundry.log().slice(log_start));
@@ -79,14 +81,19 @@ export const test = base.extend({
  */
 export async function open_session(browser, url, name, { canvas = false } = {}) {
     const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
-    await context.addInitScript(no_canvas => localStorage.setItem('core.noCanvas', String(no_canvas)), !canvas);
+    await context.addInitScript(no_canvas => {
+        localStorage.setItem('core.noCanvas', String(no_canvas));
+        // Foundry gives a tour, a scene and welcome messages to GMs whose world is empty, as these always are
+        document.addEventListener('DOMContentLoaded', () =>
+            Hooks.once('setup', () => { game.nue.initialize = () => {}; }));
+    }, !canvas);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
 
     const problems = [];
     page.on('pageerror', e => problems.push(e.stack || e.message || String(e)));
     page.on('console', message => {
-        if (message.type() === 'error' || /Deprecated since Version/.test(message.text())) problems.push(message.text());
+        if (message.type() === 'error' || is_deprecation(message.text())) problems.push(message.text());
     });
 
     await join(page, url, name);
@@ -118,6 +125,9 @@ export async function ready(page) {
     await page.evaluate(() => ui.sidebar.expand());
     await expect(page.locator('#sidebar-content')).toHaveClass(/expanded/);
     await track_activity(page);
+    // Players who have no character are asked to choose one
+    await page.evaluate(() => Promise.all([...foundry.applications.instances.values()]
+        .filter(app => app.document === game.user).map(app => app.close({ animate: false }))));
 }
 
 /**
@@ -167,7 +177,6 @@ async function empty_world(page) {
  * Is this console message expected?
  */
 function is_allowed(message, allowed_errors) {
-    // Known deprecations. Allowed for now: these will be compared with a list.
-    if (/Deprecated since Version/.test(message)) return true;
+    if (is_deprecation(message)) return !!known_deprecation(message);
     return allowed_errors.some(pattern => pattern.test(message));
 }

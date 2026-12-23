@@ -1,0 +1,32 @@
+[
+  {
+    "warning": "You are accessing the global \"getTemplate\" which is now namespaced under foundry.applications.handlebars.getTemplate",
+    "removed_in": 15,
+    "source": "browser",
+    "used_by": "modules/system/utils.js"
+  },
+  {
+    "warning": "You are accessing the global \"renderTemplate\" which is now namespaced under foundry.applications.handlebars.renderTemplate",
+    "removed_in": 15,
+    "source": "browser",
+    "used_by": "modules/game/tests.js"
+  },
+  {
+    "warning": "The V1 Application framework is deprecated",
+    "removed_in": 16,
+    "source": "browser",
+    "used_by": "Every actor and item sheet, and every use of Dialog"
+  },
+  {
+    "warning": "System template.json is deprecated",
+    "removed_in": 16,
+    "source": "package",
+    "used_by": "template.json"
+  },
+  {
+    "warning": "The \"Saga Machine\" system's manifest contained the following unknown keys: \"templateVersion\", \"author\", \"gridDistance\", \"gridUnits\"",
+    "removed_in": null,
+    "source": "package",
+    "used_by": "system.json. Foundry already ignores these. Not a deprecation, but it is given in the same way"
+  }
+]

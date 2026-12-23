@@ -1,5 +1,5 @@
 import { test, expect, USERS } from '../support/fixtures.mjs';
-import { chat_cards, create_actor, expect_all_dice_rolled, open_sheet, open_sidebar, set_dice, window_titled
+import { create_actor, expect_all_dice_rolled, open_sheet, open_sidebar, set_dice, test_cards, window_titled
     } from '../support/world.mjs';
 
 test('a player rolls a stat from the sheet', async ({ gm, player }) => {
@@ -15,7 +15,7 @@ test('a player rolls a stat from the sheet', async ({ gm, player }) => {
 
     // 7 + 6 = 13, which beats 10 by 3
     for (const page of [player, gm]) {
-        const card = chat_cards(page, 'Str-10');
+        const card = test_cards(page, 'Str-10');
         await expect(card.locator('.dice-total')).toHaveText('13');
         await expect(card).toContainText('Success! Margin 3');
         await expect(card.locator('.tag')).toHaveText(['Strength +6']);

@@ -272,12 +272,23 @@ export async function open_sidebar(page, tab) {
  * The cards in the chat log, newest last. The chat tab must be open to click on them.
  *
  * @param {Page} page
- * @param {string|RegExp} [text] - Only those with this text
+ * @param {string|RegExp} [text] - Only those with this text. Playwright ignores its case unless it is a RegExp.
  * @return {Locator}
  */
 export function chat_cards(page, text) {
     const cards = page.locator('#chat .chat-log > .chat-message');
     return text ? cards.filter({ hasText: text }) : cards;
+}
+
+/**
+ * The chat cards made by a test, such as Str/Athletics-10
+ *
+ * @param {Page} page
+ * @param {string} label
+ * @return {Locator}
+ */
+export function test_cards(page, label) {
+    return chat_cards(page).filter({ has: page.locator('h4.action').getByText(label, { exact: true }) });
 }
 
 /**

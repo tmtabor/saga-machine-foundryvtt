@@ -60,10 +60,11 @@ export function foundry_version() {
  * @param {object} [options]
  * @param {string} [options.system]   The built system to test. Defaults to this repository.
  * @param {string} [options.world]    A world folder to copy. Defaults to a new, empty world.
+ * @param {boolean} [options.setup]   Stay on Foundry's setup screen instead of opening the world
  * @return {Promise<{url: string, data_folder: string, world_folder: string, log: function(): string,
  *     stop: function(): Promise<void>}>}
  */
-export async function start_foundry({ system = REPO, world = null } = {}) {
+export async function start_foundry({ system = REPO, world = null, setup = false } = {}) {
     const { generation } = foundry_version();
     if (!fs.existsSync(FOUNDRY_LICENSE))
         throw new Error('No Foundry license was found. Set FOUNDRY_LICENSE to the location of your license.json.');
@@ -80,7 +81,7 @@ export async function start_foundry({ system = REPO, world = null } = {}) {
         let log = '';
         let exited = null;
         server.child = spawn(process.execPath, ['--require', GUARD, path.join(FOUNDRY_APP, 'main.js'),
-            `--dataPath=${server.data_folder}`, `--port=${port}`, `--world=${world_id}`,
+            `--dataPath=${server.data_folder}`, `--port=${port}`, ...(setup ? [] : [`--world=${world_id}`]),
             '--noupnp', '--noupdate', '--noipdiscovery', '--nobackups'], {
             cwd: FOUNDRY_APP,
             env: { ...process.env, SAGA_TEST_DATA: server.data_folder, FORCE_COLOR: '0' },
@@ -92,7 +93,7 @@ export async function start_foundry({ system = REPO, world = null } = {}) {
         for (const stream of [server.child.stdout, server.child.stderr])
             stream.on('data', data => log += data);
 
-        await wait_until_ready(url, () => log, () => exited);
+        await wait_until_ready(`${url}/${setup ? 'setup' : 'join'}`, () => log, () => exited);
         return { url, data_folder: server.data_folder, world_folder: path.join(server.data_folder, 'Data/worlds', world_id),
             log: () => log, stop };
     }
@@ -146,9 +147,9 @@ function create_data_folder(folder, { system, world, generation }) {
 }
 
 /**
- * Wait until the world can be joined
+ * Wait until the server is running, and the page can be opened
  *
- * @param {string} url
+ * @param {string} url - The page
  * @param {function(): string} log
  * @param {function(): string|null} exited
  */
@@ -160,10 +161,10 @@ async function wait_until_ready(url, log, exited) {
                 + 'accept the license agreement, then run the tests again.');
         if (exited()) throw new Error(`Foundry stopped while starting (${exited()}).\n${log()}`);
 
-        const response = await fetch(`${url}/join`, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => null);
+        const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => null);
         if (response?.status === 200) return;
-        // Listening, but with no world running
-        if (response) throw new Error(`Foundry did not open the test world.\n${log()}`);
+        // Listening, but showing some other page
+        if (response) throw new Error(`Foundry did not open ${new URL(url).pathname}.\n${log()}`);
         await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw new Error(`Foundry did not start within ${START_TIMEOUT / 1000} seconds.\n${log()}`);
