@@ -70,6 +70,7 @@ export class Test {
     draws = [];             // The dice or cards, as plain data
     combo = null;           // Such as Pairs!
     joker = false;          // Whether a joker was used
+    stress_check = null;    // A card flipped only to check for panic, after pushing your luck
     results = null;         // The Foundry roll. Only for dice that were just rolled, and only used by their mechanic.
     skill_boons = 0;        // Boons and banes from the skill itself, which some mechanics use instead of adding its rank
     skill_banes = 0;
@@ -376,6 +377,20 @@ export class Test {
     }
 
     /**
+     * Whether the test succeeded and by how much, or nothing if there is no TN
+     *
+     * @return {string}
+     */
+    result_html() {
+        // Using a joker is a critical failure, even without a TN
+        if (!this.tn && !this.joker) return '';
+        const message = (this.critical ? 'Critical ' : '') +
+            (this.target_score ? (this.success ? 'Hit!' : 'Miss!') : (this.success ? 'Success!' : 'Failure!'));
+        const css_class = (this.critical ? 'critical ' : '') + (this.success ? 'success' : 'failure');
+        return `<div><strong>Result:</strong> <span class="${css_class}">${message}</span>${this.tn ? ` Margin ${this.margin}` : ''}</div>`;
+    }
+
+    /**
      * Return the "flavor" portion of the test's chat card
      *
      * @return {string}
@@ -384,11 +399,7 @@ export class Test {
         // Create target and result messages
         const target_message = this.target ?
             `<div><strong>Target:</strong> ${this.target.name} (${capitalize(this.target_score)} ${this.tn})</div>` : '';
-        const success_message = (this.critical ? 'Critical ' : '') +
-            (this.target_score ? (this.success ? 'Hit!' : 'Miss!') : (this.success ? 'Success!' : 'Failure!'));
-        const success_class = (this.critical ? 'critical ' : '') + (this.success ? 'success' : 'failure');
-        const result_message = this.tn ?
-            `<div><strong>Result:</strong> <span class="${success_class}">${success_message}</span> Margin ${this.margin}</div>` : '';
+        const result_message = this.result_html();
 
         // Create the effect message, if any
         let effect_message = '';
@@ -444,7 +455,7 @@ export class Test {
                                     <span class="part-formula">${formula}</span>
                                     <span class="part-total">${this.randomizer}</span>
                                 </header>
-                                <ol class="dice-rolls">${this.rules.draws_html(this)}</ol>
+                                ${this.rules.draws_html(this)}
                             </div>
                         </section>
                     </div>
@@ -505,7 +516,7 @@ export class Test {
             }
 
             // The dice or cards
-            else if (key === 'draws') json[key] = value;
+            else if (key === 'draws' || key === 'stress_check') json[key] = value;
         }
 
         return json;
@@ -535,7 +546,7 @@ export class Test {
             else if (key === 'effects') dataset[key] = value;
 
             // The dice or cards
-            else if (key === 'draws') dataset[key] = value;
+            else if (key === 'draws' || key === 'stress_check') dataset[key] = value;
         }
 
         // Cards from before there was a choice of mechanic
@@ -626,7 +637,8 @@ export async function test_dialog(dataset, callback=null) {
                 tn: tn.value || null,
                 effects: effects.value || null
             });
-            await test.evaluate();
+            try { await test.evaluate(); }
+            catch (e) { return ui.notifications.error(e.message ?? e, { console: true }); }
 
             // Apply any immediate test effects
             await test.apply_effects(dataset);

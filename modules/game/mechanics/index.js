@@ -1,4 +1,5 @@
 import { DiceMechanic } from "./dice.js";
+import { CardMechanic } from "./cards.js";
 import { system_setting } from "../../system/utils.js";
 
 /**
@@ -6,7 +7,7 @@ import { system_setting } from "../../system/utils.js";
  *
  * @type {Object.<string, ActionMechanic>}
  */
-export const MECHANICS = Object.fromEntries([new DiceMechanic()].map(mechanic => [mechanic.id, mechanic]));
+export const MECHANICS = Object.fromEntries([new DiceMechanic(), new CardMechanic()].map(mechanic => [mechanic.id, mechanic]));
 
 /**
  * The choices for the setting: the name of each mechanic, by its ID

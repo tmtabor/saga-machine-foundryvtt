@@ -3,17 +3,24 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { card_draw, card_list, card_name, card_value } from '../modules/game/mechanics/rules/deck.js';
 import { net_boons, outcome_unified, panics, resolve_unified, skill_adds } from '../modules/game/mechanics/rules/unified.js';
 
 const die = value => ({ kind: 'die', rank: String(value), suit: null, value, label: String(value), stress: false, discarded: false });
 
-/** Work out a test from its dice, as Test does */
-function roll({ dice, boons = 0, banes = 0, stat = 5, skill, tn = null }) {
+const SUITS = { '♣': 'clubs', '♦': 'diamonds', '♥': 'hearts', '♠': 'spades' };
+
+/** A card by its short name, such as Q♠ */
+const card = label => label === 'Joker' ? card_draw('joker', null) : card_draw(label.slice(0, -1), SUITS[label.at(-1)]);
+
+/** Work out a test from its dice or cards, as Test does */
+function roll({ dice, cards, boons = 0, banes = 0, stat = 5, skill, tn = null }) {
     const net = net_boons(boons, banes);
     const effect = skill_adds(stat, skill ?? 0, skill !== undefined);
-    const { draws, randomizer, combo } = resolve_unified(dice.map(die), net);
+    const { draws, randomizer, combo, joker } = resolve_unified(dice?.map(die) ?? cards.split(' ').map(card), net);
     const total = randomizer + effect.stat + effect.skill;
-    return { randomizer, combo, total, used: draws.filter(d => !d.discarded).map(d => d.value), ...outcome_unified({ total, tn, net, draws }) };
+    return { randomizer, combo, total, joker,
+        used: draws.filter(d => !d.discarded).map(d => dice ? d.value : d.label), ...outcome_unified({ total, tn, net, draws, joker }) };
 }
 
 test('results', async t => {
@@ -35,6 +42,39 @@ test('results', async t => {
     };
     for (const [name, [data, expected]] of Object.entries(cases))
         await t.test(name, () => assert.partialDeepStrictEqual(roll(data), expected));
+});
+
+test('cards', async t => {
+    const cases = {
+        // The examples on pp. 105 and 106
+        'Mylia': [{ stat: 6, skill: 3, tn: 12, cards: '8♥' }, { total: 17, success: true }],
+        'Jiri, with a bane': [{ stat: 5, skill: 4, tn: 12, banes: 1, cards: '2♠ 10♣' }, { total: 11, success: false, critical: false, used: ['2♠'] }],
+        'Hassan, with a pair of queens': [{ stat: 5, skill: 3, tn: 10, boons: 2, cards: '5♥ Q♠ Q♦' }, { total: 18, success: true, combo: 'Pairs!', used: ['Q♠', 'Q♦'] }],
+        'Marek, after replacing a card': [{ stat: 5, skill: 2, cards: '10♠' }, { total: 17 }],
+
+        'a 4 and a jack are worth the same, but are not a pair': [{ boons: 1, cards: '4♥ J♥' }, { randomizer: 4, combo: null }],
+        'aces are low': [{ boons: 1, cards: 'A♥ 2♥' }, { randomizer: 2, used: ['2♥'] }],
+        'two aces with a bane': [{ banes: 1, tn: 6, cards: 'A♥ A♠' }, { success: false, critical: true, margin: 0 }],
+        'two aces with a boon are only a pair': [{ boons: 1, tn: 6, cards: 'A♥ A♠' }, { randomizer: 2, combo: 'Pairs!', success: true }],
+
+        'a joker': [{ tn: 5, cards: 'Joker' }, { randomizer: 0, joker: true, success: false, critical: true, margin: 0 }],
+        'a joker that would have failed': [{ tn: 7, cards: 'Joker' }, { success: false, critical: true, margin: 2 }],
+        'a joker without a TN': [{ cards: 'Joker' }, { total: 5, success: false, critical: true, margin: null }],
+        'boons avoid a joker': [{ boons: 1, tn: 7, cards: 'Joker 2♥' }, { joker: false, success: true, critical: false, used: ['2♥'] }],
+        'banes use a joker': [{ banes: 1, tn: 10, cards: '9♥ Joker' }, { joker: true, success: false, critical: true, used: ['Joker'] }],
+        'two jokers are not a pair': [{ boons: 1, tn: 10, cards: 'Joker Joker' }, { joker: true, combo: null, critical: true }]
+    };
+    for (const [name, [data, expected]] of Object.entries(cases))
+        await t.test(name, () => assert.partialDeepStrictEqual(roll(data), expected));
+});
+
+test('a deck has 54 different cards, two of them jokers', () => {
+    const cards = card_list();
+    assert.equal(cards.length, 54);
+    assert.equal(cards.filter(c => c.rank === 'joker').length, 2);
+    assert.equal(new Set(cards.map(c => card_name(c.rank, c.suit))).size, 53);
+    assert.deepEqual(['A', '10', 'J', 'Q', 'K', 'joker'].map(rank => card_value(rank)), [1, 10, 4, 5, 6, 0]);
+    assert.equal(card_draw('Q', 'spades').label, 'Q♠');
 });
 
 test('resolving does not change the draws it was given', () => {

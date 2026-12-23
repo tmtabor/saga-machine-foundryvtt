@@ -179,10 +179,13 @@ async function create_users(browser, server) {
  */
 async function empty_world(page) {
     await page.evaluate(async () => {
+        // Before deleting any cards, since they would be replaced
+        for (const [key, value] of [['mechanic', 'dice'], ['stress', false]])
+            if (game.settings.get('saga-machine', key) !== value) await game.settings.set('saga-machine', key, value);
         for (const collection of [game.combats, game.scenes, game.actors, game.items, game.messages, game.macros,
-            game.folders, game.journal, game.tables])
+            game.cards, game.folders, game.journal, game.tables])
             if (collection.size)
-                await collection.documentClass.deleteDocuments(collection.map(d => d.id), { skip_prompt: true });
+                await collection.documentClass.deleteDocuments(collection.map(d => d.id), { skip_prompt: true, chatNotification: false });
         for (const user of game.users) {
             if (user.character) await user.update({ character: null });
             const slots = Object.keys(user.hotbar);

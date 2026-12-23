@@ -1,6 +1,9 @@
 import { add_effect_from_ui, prompt_on_effect_deletion, remove_effect_from_ui, sync_status } from "../game/consequences.js"
 import { create_hotbar_macro } from "./macros.js";
-import { add_apply_damage, add_edit_test, add_luck_options, attach_test_data, drop_chat_damage } from "./chat.js";
+import { add_apply_damage, add_edit_test, add_luck_options, add_refresh_button, attach_test_data, drop_chat_damage,
+    update_refresh_buttons } from "./chat.js";
+import { CardPool, delete_pool, GM_POOL, prepare_pool, update_pool, uses_cards } from "../game/card-pool.js";
+import { add_card_controls } from "../game/card-controls.js";
 
 /**
  * Identifies this browser tab, since the same user may be logged in from more than one
@@ -32,6 +35,90 @@ function from_this_session(options, id) {
 }
 
 /**
+ * Should this session look after the cards, following a change? Only a GM can, since players may not create card stacks.
+ *
+ * @param {object} options
+ * @param {string} id - The ID of the user who made the change
+ * @return {boolean}
+ */
+function manages_cards(options, id) {
+    // If this user made the change, then only from the tab that it was made in
+    return uses_cards() && game.user.isActiveGM && (id !== game.user.id || from_this_session(options, id));
+}
+
+/**
+ * Run every time an actor is created: Hooks.on('createActor')
+ *
+ * @param {SagaMachineActor} actor
+ * @param options
+ * @param {string} id
+ * @return {Promise<void>}
+ */
+export async function create_actor(actor, options, id) {
+    if (manages_cards(options, id) && !actor.pack) await update_pool(actor);
+}
+
+/**
+ * Run every time an actor is deleted: Hooks.on('deleteActor')
+ *
+ * @param {SagaMachineActor} actor
+ * @param options
+ * @param {string} id
+ * @return {Promise<void>}
+ */
+export async function delete_actor(actor, options, id) {
+    if (manages_cards(options, id) && !actor.pack) await delete_pool(actor.id);
+}
+
+/**
+ * Run every time a card is added to or removed from a stack: Hooks.on('createCard') and Hooks.on('deleteCard')
+ *
+ * @param {Card} card
+ * @param options
+ * @param {string} id
+ * @return {Promise<void>}
+ */
+export async function change_card(card, options, id) {
+    const pool = card.parent.type === 'hand' && uses_cards() && CardPool.find(CardPool.owner_of(card.parent));
+    if (!pool?.actor) return;
+    pool.actor.render();        // Its sheet shows the hand
+    if (from_this_session(options, id)) await pool.sync_luck();
+}
+
+/**
+ * Run every time a card stack is updated: Hooks.on('updateCards')
+ *
+ * @param {Cards} stack
+ */
+export function update_cards(stack) {
+    if (CardPool.owner_of(stack)) update_refresh_buttons();
+}
+
+/**
+ * Run every time a card stack is deleted: Hooks.on('deleteCards')
+ *
+ * @param {Cards} stack
+ * @param options
+ * @param {string} id
+ * @return {Promise<void>}
+ */
+export async function delete_cards(stack, options, id) {
+    // Replace it, unless its character was deleted too
+    const owner = CardPool.owner_of(stack);
+    if (owner && manages_cards(options, id) && (owner === GM_POOL || game.actors.has(owner))) await prepare_pool(owner);
+}
+
+/**
+ * Run when the Cards tab of the sidebar is displayed: Hooks.on('renderCardsDirectory')
+ *
+ * @param {CardsDirectory} app
+ * @param {HTMLElement} html
+ */
+export function render_cards_directory(app, html) {
+    if (uses_cards() && game.user.isGM) add_card_controls(html);
+}
+
+/**
  * Run every time an actor is updated: Hooks.on('updateActor')
  *
  * @param {SagaMachineActor} actor
@@ -48,6 +135,10 @@ export async function update_actor(actor, change, options, id) {
     // Update the combat initiative if the actor has changed its turn type
     if (from_this_session(options, id) && game.combat && (game.user.isGM || actor.isOwner))
         game.combat.update_combatant_initiative(actor, change?.system?.fast_turn);
+
+    // Give the character's cards the same name and owners, or create them if it now belongs to a player
+    if ((change.name || change.ownership) && manages_cards(options, id) && !actor.pack && !actor.isToken)
+        await update_pool(actor);
 }
 
 /**
@@ -208,6 +299,9 @@ export async function hotbar_drop(bar, data, slot) {
 export async function render_chat_message(message, html, data) {
     // Attach test data to the chat card
     await attach_test_data(html);
+
+    // Let the hand be refreshed after using a joker
+    add_refresh_button(html);
 }
 
 /**

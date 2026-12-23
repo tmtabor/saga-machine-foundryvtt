@@ -70,7 +70,7 @@
         <div class="scores grid grid-2col">
             <div class="score flex-group-center">
                 <label class="score-label">{{ data.system.scores.luck.label }}</label>
-                <input class="score-input" type="number" name="system.scores.luck.value" value="{{ data.system.scores.luck.value }}" step="1" data-dtype="Number" />
+                <input class="score-input" type="number" name="system.scores.luck.value" value="{{ data.system.scores.luck.value }}" step="1" data-dtype="Number" {{#if hand}}disabled title="The number of cards in hand"{{/if}} />
                 <div class="score-secondary" name="system.scores.luck.max">Starting {{ data.system.scores.luck.max }}</div>
             </div>
 
@@ -80,5 +80,27 @@
                 <div class="score-secondary" name="system.scores.health.value">Wounds {{ data.system.scores.health.value }}</div>
             </div>
         </div>
+
+        {{#if hand}}
+        <div class="hand">
+            <h3>
+                Hand
+                <span class="hand-buttons">
+                    <button type="button" class="hand-draw" title="Draw a card, such as for a weakness or a reward" aria-label="Draw"><i class="fas fa-plus"></i></button>
+                    <button type="button" class="hand-discard" title="Discard the selected card" aria-label="Discard"><i class="fas fa-trash"></i></button>
+                    {{#if hand.stress}}
+                    <button type="button" class="hand-stress" title="Discard the selected card to lower Stressed by one" aria-label="Reduce Stress"><i class="fas fa-heart-pulse"></i></button>
+                    {{/if}}
+                </span>
+            </h3>
+            <div class="card-choices">
+                {{#each hand.cards as |card|}}
+                <label class="card-choice"><input type="radio" name="hand-card" value="{{ card.id }}" />{{{ card.html }}}</label>
+                {{else}}
+                <em>No cards</em>
+                {{/each}}
+            </div>
+        </div>
+        {{/if}}
     </div>
 </aside>

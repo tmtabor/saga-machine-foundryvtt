@@ -18,6 +18,13 @@ export class ActionMechanic {
      */
     static label;
 
+    /**
+     * Whether everyone needs a deck and a hand of cards
+     *
+     * @type {boolean}
+     */
+    uses_cards = false;
+
     /** @return {string} */
     get id() { return this.constructor.id; }
 
@@ -89,7 +96,7 @@ export class ActionMechanic {
     formula(test) { return ''; }
 
     /**
-     * Every die or card, for the chat card
+     * Every die or card, as HTML for the chat card
      *
      * @param {Test} test
      * @return {string}

@@ -7,9 +7,11 @@ import { generate_conditions } from "./game/consequences.js";
 import { SagaMachineItem } from "./item/item.js";
 import { SkillSheet, TraitSheet, OriginSheet, PathSheet, ConsequenceSheet, PhysicalItemSheet, AmbitionSheet,
     ActionSheet } from "./item/item-sheet.js";
-import { create_active_effect, create_item, delete_active_effect, delete_item, drop_actor_sheet_data,
-    get_chat_log_entry_context, hotbar_drop, mark_session, pre_delete_active_effect, pre_update_combat,
-    render_chat_message, update_actor, update_item } from "./system/hooks.js";
+import { change_card, create_active_effect, create_actor, create_item, delete_active_effect, delete_actor, delete_cards,
+    delete_item, drop_actor_sheet_data, get_chat_log_entry_context, hotbar_drop, mark_session, pre_delete_active_effect,
+    pre_update_combat, render_cards_directory, render_chat_message, update_actor, update_cards, update_item
+    } from "./system/hooks.js";
+import { prepare_all_pools, uses_cards } from "./game/card-pool.js";
 import { sm_test_macro } from "./system/macros.js";
 import { localize_image, saga_machine_path } from "./system/utils.js";
 import { register_config, level_config, luck_exp_config, luck_label_config, mechanic_config, money_label_config, origin_label_config, path_label_config, stress_config, theme_config } from "./system/config.js";
@@ -94,11 +96,13 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         game.sagamachine.standard_consequences = CONFIG.statusEffects.map(s => s.name);
 
         // Mark which session each change is made from (must be registered before the other hooks)
-        for (const type of ['Actor', 'Item', 'ActiveEffect'])
+        for (const type of ['Actor', 'Item', 'ActiveEffect', 'Cards', 'Card'])
             for (const operation of ['preCreate', 'preUpdate', 'preDelete']) Hooks.on(`${operation}${type}`, mark_session);
 
         // Register hooks
+        Hooks.on('createActor', create_actor);
         Hooks.on('updateActor', update_actor);
+        Hooks.on('deleteActor', delete_actor);
 
         Hooks.on('createItem', create_item);
         Hooks.on('updateItem', update_item);
@@ -108,6 +112,12 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
         Hooks.on('preDeleteActiveEffect', pre_delete_active_effect);
         Hooks.on('deleteActiveEffect', delete_active_effect);
 
+        Hooks.on('createCard', change_card);
+        Hooks.on('deleteCard', change_card);
+        Hooks.on('updateCards', update_cards);
+        Hooks.on('deleteCards', delete_cards);
+        Hooks.on('renderCardsDirectory', render_cards_directory);
+
         Hooks.on('preUpdateCombat', pre_update_combat);
         Hooks.on("hotbarDrop", hotbar_drop);
         Hooks.on("renderChatMessageHTML", render_chat_message);
@@ -116,11 +126,14 @@ export function init_saga_machine({level = 100, luck_label = 'Luck', money_label
     });
 
     /**
-     * Ready hook - point the images listed in the system's compendiums at this system
+     * Ready hook - point the images listed in the system's compendiums at this system, and prepare any cards
      */
     Hooks.once("ready", () => {
         for (const pack of game.packs.filter(p => p.metadata.packageType === 'system'))
             for (const entry of pack.index) entry.img = localize_image(entry.img);
+
+        // Give everyone a deck and a hand, if this world uses cards
+        if (uses_cards() && game.user.isActiveGM) prepare_all_pools();
     });
 
 }

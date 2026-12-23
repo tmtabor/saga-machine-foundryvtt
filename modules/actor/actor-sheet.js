@@ -3,6 +3,9 @@ import { ActionHelper, SagaMachineItem } from "../item/item.js";
 import { CharacterHelper } from "./actor.js";
 import { SagaMachineSheet, slide } from "../system/sheet.js";
 import { system_setting, saga_machine_path, load_template_partials } from "../system/utils.js";
+import { CardPool, pool_owner, read_card, uses_cards } from "../game/card-pool.js";
+import { discard_card, draw_card, reduce_stress } from "../game/card-controls.js";
+import { card_html } from "../game/mechanics/cards.js";
 
 /**
  * What _prepareContext() gives to the templates. "data" is a copy of the actor's data, with values for display added.
@@ -806,6 +809,9 @@ export class CharacterSheet extends SagaMachineActorSheet {
 	async _prepareContext(options) {
 		const context = await super._prepareContext(options);
 
+		// Add the character's hand, if using cards
+		context.hand = this.hand_context();
+
 		// Add Luck label
 		context.data.system.scores.luck.label = system_setting('luck_label', 'Luck');
 
@@ -846,6 +852,12 @@ export class CharacterSheet extends SagaMachineActorSheet {
 		this.listen('.item-carry', 'click', this.on_item_carry);				// Item carrying
 		this.listen('.items-inline > .item', 'contextmenu', this.on_npc_edit);	// Open item on NPC sheet
 
+		this.listen('.hand-draw', 'click', () => draw_card(this.actor));
+		this.listen('.hand-discard', 'click', () => discard_card(this.actor, this.selected_card));
+		this.listen('.hand-stress', 'click', () => reduce_stress(this.actor, this.selected_card));
+		this.listen('.hand [name=hand-card]', 'change', this.on_card_select);
+		this.update_hand_buttons();
+
 		this.listen('.defense-test', 'click', this.on_defense_test);
 		this.listen('.dodge-toggle', 'click', this.on_dodge);
 		this.listen('.parry-toggle', 'click', this.on_parry);
@@ -853,6 +865,48 @@ export class CharacterSheet extends SagaMachineActorSheet {
 
 		this.listen('.action-edit', 'click', this.on_action_edit);				// Action editing
 		this.listen('.action-delete', 'click', this.on_action_delete);			// Action deletion
+	}
+
+	/**
+	 * What the sheet shows of the character's cards. Null if there are none, or the user may not see them.
+	 *
+	 * @return {{cards: {id: string, html: string}[], stress: boolean}|null}
+	 */
+	hand_context() {
+		if (!uses_cards() || !this.actor.isOwner) return null;
+		const pool = CardPool.find(pool_owner(this.actor));
+		// Characters that no player owns use the GM's hand, which isn't theirs alone
+		if (!pool?.actor || pool.actor.id !== (this.actor.token?.actorId ?? this.actor.id)) return null;
+		const cards = pool.hand.cards.contents.sort((a, b) => a.sort - b.sort)
+			.map(card => ({ id: card.id, html: card_html(read_card(card)) }));
+		return { cards, stress: system_setting('stress', false) };
+	}
+
+	/**
+	 * The ID of the card selected in the character's hand
+	 *
+	 * @return {string|null}
+	 */
+	get selected_card() { return this.form.querySelector('.hand [name=hand-card]:checked')?.value ?? null; }
+
+	/**
+	 * Select a card, without saving the sheet
+	 *
+	 * @param {Event} event
+	 */
+	on_card_select(event) {
+		event.stopPropagation();
+		this.update_hand_buttons();
+	}
+
+	/**
+	 * Only allow what can be done with the selected card
+	 */
+	update_hand_buttons() {
+		const selected = !!this.selected_card;
+		for (const button of this.form.querySelectorAll('.hand-discard')) button.disabled = !selected;
+		for (const button of this.form.querySelectorAll('.hand-stress'))
+			button.disabled = !selected || !CharacterHelper.stress(this.actor);
 	}
 
 	/**

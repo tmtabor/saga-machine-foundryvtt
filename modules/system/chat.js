@@ -2,7 +2,8 @@ import { Test } from "../game/tests.js";
 import { Effect } from "../game/damage.js";
 import { get_mechanic, MECHANICS } from "../game/mechanics/index.js";
 import { ActionHelper } from "../item/item.js";
-import { system_setting } from "./utils.js";
+import { CardPool, pool_owner } from "../game/card-pool.js";
+import { system_setting, token_actor } from "./utils.js";
 import { open_dialog } from "./dialog.js";
 
 /**
@@ -39,6 +40,40 @@ export async function attach_test_data(html) {
         ev.currentTarget.dataset['hits'] = JSON.stringify(hits);
         ev.dataTransfer.setData("text/plain", JSON.stringify({hits: hits}));
     }, false);
+}
+
+/**
+ * Add a button to a test that used a joker, for refreshing the character's hand. It is only shown to the character's
+ * owners, and until the hand has been refreshed or the joker has been replaced.
+ *
+ * @param {HTMLElement} html
+ */
+export function add_refresh_button(html) {
+    const json = html.querySelector('.test-json')?.value;
+    const { joker, id, mechanic, _actor } = json ? JSON.parse(json) : {};
+    const actor = joker && token_actor(_actor);
+    if (!actor?.isOwner) return;
+
+    const button = document.createElement('button');
+    Object.assign(button, { type: 'button', className: 'refresh-hand', innerHTML: '<i class="fas fa-cards"></i> Refresh Hand' });
+    Object.assign(button.dataset, { test: id, pool: pool_owner(actor) });
+    button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await get_mechanic(mechanic).refresh_hand(CardPool.find(button.dataset.pool)); }
+        finally { button.disabled = false; }
+    });
+    html.querySelector('.message-content').append(button);
+    update_refresh_buttons([button]);
+}
+
+/**
+ * Show only the refresh buttons that can still be used
+ *
+ * @param {Iterable<HTMLButtonElement>} [buttons] - All of them, if not given
+ */
+export function update_refresh_buttons(buttons = document.querySelectorAll('button.refresh-hand')) {
+    for (const button of buttons)
+        button.hidden = CardPool.find(button.dataset.pool)?.pending_joker !== button.dataset.test;
 }
 
 /**

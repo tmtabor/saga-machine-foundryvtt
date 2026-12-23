@@ -1,5 +1,5 @@
-import { ActionMechanic } from "./mechanic.js";
-import { outcome_unified, resolve_unified, skill_adds } from "./rules/unified.js";
+import { UnifiedMechanic } from "./unified.js";
+import { PAIRS } from "./rules/unified.js";
 import { system_setting } from "../../system/utils.js";
 
 /**
@@ -14,7 +14,7 @@ const to_draw = die => ({ kind: 'die', rank: String(die.result), suit: null, val
 /**
  * Dice, as in Saga Machine Unified and Shadows Over Sol 2e. The only code that uses Foundry's rolls.
  */
-export class DiceMechanic extends ActionMechanic {
+export class DiceMechanic extends UnifiedMechanic {
     /** @override */
     static id = 'dice';
 
@@ -38,22 +38,9 @@ export class DiceMechanic extends ActionMechanic {
         return `${Math.abs(net) + 1}d10${net > 0 ? 'kh1' : 'kl1'}`;
     }
 
-    /**
-     * The last dice represent any Stress boons. If banes cancel some boons, one of the dice left still does.
-     *
-     * @param {Test} test
-     * @param {Draw[]} draws
-     * @return {Draw[]}
-     */
-    mark_stress(test, draws) {
-        if (system_setting('stress', false))
-            for (const draw of test.stress_boons ? draws.slice(-test.stress_boons) : []) draw.stress = true;
-        return draws;
-    }
-
     /** @override */
     resolve(test, draws) {
-        const resolution = resolve_unified(draws, test.net_boons());
+        const resolution = super.resolve(test, draws);
 
         // Foundry also shows the roll, and doesn't know about pairs
         if (test.results) {
@@ -64,14 +51,6 @@ export class DiceMechanic extends ActionMechanic {
             });
         }
         return resolution;
-    }
-
-    /** @override */
-    skill_effect(test, stat, rank) { return skill_adds(stat, rank, !!test.skill); }
-
-    /** @override */
-    outcome(test) {
-        return outcome_unified({ total: test.total, tn: test.tn, net: test.net_boons(), draws: test.draws });
     }
 
     /** @override */
@@ -107,11 +86,12 @@ export class DiceMechanic extends ActionMechanic {
     /** @override */
     draws_html(test) {
         const use_stress = system_setting('stress', false);
-        return test.draws.map(({ label, value, discarded, stress }) => {
+        const dice = test.draws.map(({ label, value, discarded, stress }) => {
             const classes = ['roll', 'die', 'd10', discarded && 'discarded', use_stress && stress && 'stress',
                 use_stress && value <= test.stressed && 'panic'];
             return `<li class="${classes.filter(Boolean).join(' ')}">${label}</li>`;
-        }).join('');
+        });
+        return `<ol class="dice-rolls">${dice.join('')}</ol>`;
     }
 
     /** @override */
@@ -126,6 +106,6 @@ export class DiceMechanic extends ActionMechanic {
     static read_old_card({ results, stress_boons, use_pair }) {
         const draws = results._terms.map(to_draw);
         for (const draw of stress_boons ? draws.slice(-stress_boons) : []) draw.stress = true;
-        return { draws, randomizer: results._total, combo: use_pair ? 'Pairs!' : null };
+        return { draws, randomizer: results._total, combo: use_pair ? PAIRS : null };
     }
 }

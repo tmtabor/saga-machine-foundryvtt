@@ -316,3 +316,121 @@
 .combat-tracker .combatant.drop-after::after {
   bottom: 0;
 }
+
+/*
+  PLAYING CARDS
+*/
+
+.playing-card {
+  display: inline-block;
+  min-width: 26px;
+  margin: 1px;
+  padding: 3px 4px;
+  background: #fffdf5;
+  border: 1px solid #7a7971;
+  border-radius: 4px;
+  font-family: var(--font-primary);
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.2;
+  text-align: center;
+  color: #191813;
+}
+
+.playing-card.red {
+  color: #b3000c;
+}
+
+.playing-card.stress {
+  border-color: rgb(255, 100, 0);
+  box-shadow: 0 0 3px rgb(255, 100, 0);
+}
+
+.playing-card.stress.panic {
+  background: #ffd9d2;
+}
+
+.playing-card.discarded {
+  opacity: 0.45;
+}
+
+.playing-cards {
+  margin: 5px 0;
+}
+
+.card-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.card-choice {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+
+/* The card itself shows whether it is selected, but the button must still work with a keyboard */
+.card-choice > input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card-choice > input:checked + .playing-card {
+  outline: 2px solid #2a62b0;
+  opacity: 1;
+}
+
+.card-choice > input:focus-visible + .playing-card {
+  outline: 2px dashed #2a62b0;
+}
+
+.card-choice > input:disabled + .playing-card {
+  cursor: not-allowed;
+  opacity: 0.25;
+}
+
+.saga-machine .hand {
+  margin-top: 8px;
+}
+
+.saga-machine .hand > h3 {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.saga-machine .hand .card-choices {
+  justify-content: center;
+}
+
+.saga-machine .hand .playing-card {
+  text-shadow: none;
+  letter-spacing: 0;
+}
+
+.saga-machine .hand-buttons {
+  display: flex;
+  gap: 3px;
+}
+
+.saga-machine .hand-buttons > button {
+  width: 22px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 1;
+  color: inherit;
+}
+
+.saga-machine .hand-buttons > button:disabled {
+  opacity: 0.4;
+}
