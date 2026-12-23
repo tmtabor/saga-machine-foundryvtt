@@ -1127,7 +1127,7 @@ export class StashSheet extends SagaMachineActorSheet {
 	}
 
 	async distribute_money() {
-		const tokens = game?.canvas?.tokens?.controlled;  // Get selected tokens
+		const tokens = game?.canvas?.tokens?.controlled ?? [];  // Get selected tokens (none if the canvas is disabled)
 		if (!tokens.length) return ui.notifications.warn("No valid character selected.");
 
 		let money_remaining = this.actor.system.wealth.money % tokens.length;				// Remaining on sheet

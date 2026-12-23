@@ -114,8 +114,8 @@ export async function add_apply_damage(options) {
         visible: html => !!$(html).find('.damage').length,
         onClick: (event, html) => {
             const $html = $(html);
-            // Get all selected tokens
-            let tokens = game?.canvas?.tokens?.controlled;
+            // Get all selected tokens. There is no token layer if the user has disabled the canvas.
+            let tokens = game?.canvas?.tokens?.controlled ?? [];
 
             // If there are no valid tokens, and you are the GM, give a warning
             if (!tokens.length && game.user.isGM) { ui.notifications.warn("No valid character selected."); return; }
